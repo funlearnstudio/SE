@@ -12,9 +12,9 @@ C++ runtime only. The experimental SE-written compiler is suspended; its source 
 Example:
 ```
 use clock
-start = clock.nanos()
+start = clock.nanos
 # work here
-finish = clock.nanos()
+finish = clock.nanos
 say finish - start
 ```
 
