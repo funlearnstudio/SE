@@ -4,6 +4,7 @@ use ai
 use ml
 use autograd
 use device
+use tensor
 
 xs = [1, 2, 3]
 ys = [2, 4, 6]
@@ -20,6 +21,19 @@ dy = try autograd.grad y
 test.equal dx 6.0
 test.equal dy 1.0
 
+dims = [2, 2]
+tx_data = [1, 2, 3, 4]
+tx = try autograd.tensor tx_data dims
+tw = try autograd.tensor tx_data dims
+tp = try autograd.tensor_matmul tx tw
+tl = try autograd.tensor_sum tp
+try autograd.backward tl
+tg = try autograd.tensor_grad tx
+test.equal tg[0] 3.0
+test.equal tg[1] 7.0
+test.equal tg[2] 3.0
+test.equal tg[3] 7.0
+
 image = [[1, 2], [3, 4]]
 kernel = [[1, 1], [1, 1]]
 conv = try ai.conv2d image kernel 1 0
@@ -32,6 +46,25 @@ pool = try ai.max_pool2d image 2 1
 test.equal pool[0][0] 4.0
 pool_grad = try ai.max_pool2d_backward image upstream 2 1
 test.equal pool_grad[1][1] 1.0
+
+nchw_shape = [1, 2, 2, 2]
+kernel_shape = [1, 2, 1, 1]
+pixels = [1, 2, 3, 4, 5, 6, 7, 8]
+filter_values = [1, 2]
+conv_bias = [0]
+nchw_input = try tensor.make pixels nchw_shape
+nchw_weights = try tensor.make filter_values kernel_shape
+nchw_result = try ai.conv2d_nchw nchw_input nchw_weights conv_bias 1 0
+flat_result = try tensor.flatten nchw_result
+test.equal flat_result[0] 11.0
+test.equal flat_result[3] 20.0
+up_shape = [1, 1, 2, 2]
+up_grad = try tensor.ones up_shape
+nchw_grad = try ai.conv2d_nchw_backward nchw_input nchw_weights up_grad 1 0
+nchw_dw = nchw_grad["weight_grad"]
+flat_dw = try tensor.flatten nchw_dw
+test.equal flat_dw[0] 10.0
+test.equal flat_dw[1] 26.0
 
 train_x = [[0, 0], [1, 1], [10, 10], [11, 11]]
 train_y = [0, 0, 1, 1]
