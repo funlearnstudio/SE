@@ -50,24 +50,10 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Build standalone SE compiler (without regression tests)
-        if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            command -v clang++
-            export CXX=clang++
-          fi
-          python3 tests/selfhost_stage2.py "$PWD/build/se" --build-only
-
       - name: Stage package (Unix)
         if: runner.os != 'Windows'
         run: |
           cmake --install build --config Release --prefix "$PWD/package/${{ matrix.asset }}"
-          mkdir -p "$PWD/package/${{ matrix.asset }}/tools" "$PWD/package/${{ matrix.asset }}/selfhost"
-          cp tools/se "$PWD/package/${{ matrix.asset }}/tools/se"
-          cp build/se-selfhost "$PWD/package/${{ matrix.asset }}/bin/se-selfhost"
-          cp selfhost/*.hpp "$PWD/package/${{ matrix.asset }}/selfhost/"
           cp LICENSE "$PWD/package/${{ matrix.asset }}/LICENSE"
           cp README.md "$PWD/package/${{ matrix.asset }}/README.md"
           cd package
