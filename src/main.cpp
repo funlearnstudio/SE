@@ -105,7 +105,7 @@ void print_help(){
   std::cout<<
     "SE - simple at every level\n\n"
     "Commands:\n"
-    "  se srun|sbuild|scheck file.se  Use the SE-written compiler (Unix package)\n"
+    "  se srun|sbuild|scheck file.se  Suspended; use the C++ backend\n"
     "  se crun|cbuild|ccheck file.se  Use the C++ implementation\n"
     "  se run file.se                 Run an SE program\n"
     "  se check file.se               Parse and type-check one file\n"
@@ -480,19 +480,7 @@ int main(int argc,char**argv){
     std::string cmd=argv[1];
     if(cmd=="crun"||cmd=="cbuild"||cmd=="ccheck")cmd=cmd.substr(1);
     if(cmd=="srun"||cmd=="sbuild"||cmd=="scheck"){
-#ifndef _WIN32
-      auto launcher=executable_path().parent_path().parent_path()/"tools/se";
-      if(!std::filesystem::is_regular_file(launcher)){
-        std::cerr<<"SE selfhost launcher is missing from this installation.\n";return 1;
-      }
-      std::string script=launcher.string();
-      char python[]="python3";
-      char* args[]={python,script.data(),argv[1],argv[2],nullptr};
-      execvp(python,args);
-      std::cerr<<"Could not start python3 for the SE selfhost compiler.\n";return 1;
-#else
-      std::cerr<<"The SE selfhost backend is not yet packaged for Windows. Use crun/cbuild/ccheck.\n";return 1;
-#endif
+      std::cerr<<"SE selfhost backend is suspended. Use crun/cbuild/ccheck.\n";return 1;
     }
     if(cmd!="run"&&cmd!="check"&&cmd!="build"){std::cerr<<"Unknown command '"<<cmd<<"'.\n\n";print_help();return 2;}return file_command(cmd,argv[2]);
   }catch(const std::exception&e){std::cerr<<"Error: "<<e.what()<<'\n';return 1;}
