@@ -2,6 +2,7 @@
 #include "s/error.hpp"
 #include "s/platform.hpp"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cctype>
 #include <cstdlib>
@@ -69,6 +70,35 @@ const std::set<std::string>& game_package_members(const std::string& name){
 }
 std::vector<Entry> entries(const std::string& name){
  const auto txt=t(TypeKind::Text), n=t(TypeKind::Num), i=t(TypeKind::Int), l=list_t(), m=map_t(), b=t(TypeKind::Bool), unknown=TypeInfo{};
+ if(name=="clock")return {
+  {"nanos",{},i,[](const Args&,SourcePos){return Value(static_cast<std::int64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()));}},
+  {"micros",{},i,[](const Args&,SourcePos){return Value(static_cast<std::int64_t>(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()));}},
+  {"millis",{},i,[](const Args&,SourcePos){return Value(static_cast<std::int64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()));}},
+  {"seconds",{},n,[](const Args&,SourcePos){return Value(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count());}}
+ };
+ if(name=="algorithm")return {
+  {"sort",{l},l,[](const Args&a,SourcePos p){auto v=items(a[0],p);for(auto& x:v)if(!std::isfinite(num(x,p)))throw Error(p,"Sort requires finite numbers.");std::stable_sort(v.begin(),v.end(),[&](const Value& x,const Value& y){return num(x,p)<num(y,p);});return list(std::move(v));},true},
+  {"lower_bound",{l,n},i,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);auto x=num(a[1],p);return Value(static_cast<std::int64_t>(std::lower_bound(v.begin(),v.end(),x)-v.begin()));}},
+  {"prefix_sum",{l},l,[](const Args&a,SourcePos p){Args out;double sum=0;for(auto x:vector_of(a[0],p)){sum+=x;out.emplace_back(sum);}return list(std::move(out));}},
+  {"argmax",{l},i,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);if(v.empty())throw Error(p,"argmax needs values.");return Value(static_cast<std::int64_t>(std::max_element(v.begin(),v.end())-v.begin()));},true},
+  {"argmin",{l},i,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);if(v.empty())throw Error(p,"argmin needs values.");return Value(static_cast<std::int64_t>(std::min_element(v.begin(),v.end())-v.begin()));},true},
+  {"gcd",{i,i},i,[](const Args&a,SourcePos p){auto x=integer(a[0],p),y=integer(a[1],p);if(x==INT64_MIN||y==INT64_MIN)throw Error(p,"gcd input out of range.");return Value(std::gcd(x,y));},true}
+ };
+ if(name=="stats")return {
+  {"mean",{l},n,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);if(v.empty())throw Error(p,"mean needs values.");return Value(std::accumulate(v.begin(),v.end(),0.0)/v.size());},true},
+  {"median",{l},n,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);if(v.empty())throw Error(p,"median needs values.");for(auto x:v)if(!std::isfinite(x))throw Error(p,"median requires finite numbers.");std::sort(v.begin(),v.end());auto k=v.size()/2;return Value(v.size()%2?v[k]:v[k-1]/2+v[k]/2);},true},
+  {"variance",{l},n,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);if(v.empty())throw Error(p,"variance needs values.");double mean=0,m2=0;std::size_t k=0;for(double x:v){double d=x-mean;mean+=d/++k;m2+=d*(x-mean);}return Value(m2/k);},true},
+  {"stddev",{l},n,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);if(v.empty())throw Error(p,"stddev needs values.");double mean=0,m2=0;std::size_t k=0;for(double x:v){double d=x-mean;mean+=d/++k;m2+=d*(x-mean);}return Value(std::sqrt(std::max(0.0,m2/k)));},true},
+  {"normalize",{l},l,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);if(v.empty())throw Error(p,"normalize needs values.");auto bounds=std::minmax_element(v.begin(),v.end());double lo=*bounds.first,hi=*bounds.second;Args out;for(double x:v)out.emplace_back(hi==lo?0.0:(x-lo)/(hi-lo));return list(std::move(out));},true}
+ };
+ if(name=="ai")return {
+  {"relu",{n},n,[](const Args&a,SourcePos p){return Value(std::max(0.0,num(a[0],p)));}},
+  {"sigmoid",{n},n,[](const Args&a,SourcePos p){double x=num(a[0],p);double z=std::exp(-std::abs(x));return Value(x>=0?1/(1+z):z/(1+z));}},
+  {"tanh",{n},n,[](const Args&a,SourcePos p){return Value(std::tanh(num(a[0],p)));}},
+  {"softmax",{l},l,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);if(v.empty())throw Error(p,"softmax needs values.");for(double x:v)if(!std::isfinite(x))throw Error(p,"softmax needs finite values.");double max=*std::max_element(v.begin(),v.end()),sum=0;for(auto& x:v){x=std::exp(x-max);sum+=x;}Args out;for(double x:v)out.emplace_back(x/sum);return list(std::move(out));},true},
+  {"mse",{l,l},n,[](const Args&a,SourcePos p){auto x=vector_of(a[0],p),y=vector_of(a[1],p);if(x.empty()||x.size()!=y.size())throw Error(p,"mse needs equal nonempty vectors.");double sum=0;for(std::size_t k=0;k<x.size();++k){double d=x[k]-y[k];sum+=d*d;}return Value(sum/x.size());},true},
+  {"dense",{l,l,l},l,[](const Args&a,SourcePos p){auto x=vector_of(a[0],p),bias=vector_of(a[2],p);auto w=matrix_of(a[1],p);if(w.size()!=bias.size()||w[0].size()!=x.size())throw Error(p,"dense dimensions do not match.");Args out;for(std::size_t k=0;k<w.size();++k)out.emplace_back(std::inner_product(w[k].begin(),w[k].end(),x.begin(),bias[k]));return list(std::move(out));},true}
+ };
  if(name=="url")return {
   {"encode",{txt},txt,[](const Args&a,SourcePos p){return Value(percent_encode(str(a[0],p)));}},
   {"decode",{txt},txt,[](const Args&a,SourcePos p){return Value(percent_decode(str(a[0],p),p));},true},
@@ -193,7 +223,7 @@ std::vector<Entry> entries(const std::string& name){
  return {};
 }
 }
-bool is_expansion_builtin(const std::string& name){static const std::set<std::string> names={"url","encoding","dotenv","config","array","series","matrix","linear","probability","fraction","complex","calculus","units","table","dataset","cookie","cors","http_server","router","dns","physics","collision","template","static","upload","tilemap","gui","window","canvas","input","sprite","sound","keyboard","mouse","animation","scene","image","audio","video","camera"};return names.contains(name);}
+bool is_expansion_builtin(const std::string& name){static const std::set<std::string> names={"clock","algorithm","stats","ai","url","encoding","dotenv","config","array","series","matrix","linear","probability","fraction","complex","calculus","units","table","dataset","cookie","cors","http_server","router","dns","physics","collision","template","static","upload","tilemap","gui","window","canvas","input","sprite","sound","keyboard","mouse","animation","scene","image","audio","video","camera"};return names.contains(name);}
 TypeInfo expansion_builtin_type(const std::string& name){
  if(is_web_package(name)){auto type=platform_builtin_type("web");const auto& allowed=web_package_members(name);for(auto it=type.members.begin();it!=type.members.end();)if(!allowed.contains(it->first))it=type.members.erase(it);else ++it;type.name=name;return type;}
  if(name=="dns")return ecosystem_builtin_type("dns");
