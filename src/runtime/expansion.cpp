@@ -99,7 +99,7 @@ std::vector<Entry> entries(const std::string& name){
  };
  if(name=="algorithm")return {
   {"sort",{l},l,[](const Args&a,SourcePos p){auto v=items(a[0],p);for(auto& x:v)if(!std::isfinite(num(x,p)))throw Error(p,"Sort requires finite numbers.");std::stable_sort(v.begin(),v.end(),[&](const Value& x,const Value& y){return num(x,p)<num(y,p);});return list(std::move(v));},true},
-  {"lower_bound",{l,n},i,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);auto x=num(a[1],p);return Value(static_cast<std::int64_t>(std::lower_bound(v.begin(),v.end(),x)-v.begin()));}},
+  {"lower_bound",{l,n},i,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);auto x=num(a[1],p);for(double z:v)if(!std::isfinite(z))throw Error(p,"lower_bound requires finite values.");if(!std::isfinite(x)||!std::is_sorted(v.begin(),v.end()))throw Error(p,"lower_bound requires sorted finite values.");return Value(static_cast<std::int64_t>(std::lower_bound(v.begin(),v.end(),x)-v.begin()));},true},
   {"prefix_sum",{l},l,[](const Args&a,SourcePos p){Args out;double sum=0;for(auto x:vector_of(a[0],p)){sum+=x;out.emplace_back(sum);}return list(std::move(out));}},
   {"argmax",{l},i,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);if(v.empty())throw Error(p,"argmax needs values.");return Value(static_cast<std::int64_t>(std::max_element(v.begin(),v.end())-v.begin()));},true},
   {"argmin",{l},i,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);if(v.empty())throw Error(p,"argmin needs values.");return Value(static_cast<std::int64_t>(std::min_element(v.begin(),v.end())-v.begin()));},true},
