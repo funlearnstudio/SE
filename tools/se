@@ -41,15 +41,25 @@ def default_binary(name: str) -> Path:
 def run(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Choose CMake/C++ SE or independently bootstrapped SE compiler")
-    parser.add_argument("--backend", choices=("cmake", "se"), default=os.environ.get("SE_BACKEND", "cmake"),
+    parser.add_argument("--backend", choices=("cmake", "se"), default=None,
                         help="cmake: production SE CLI; se: independent SE self-host compiler")
     parser.add_argument("--cmake-bin", default=os.environ.get("SE_CMAKE_BIN"))
     parser.add_argument("--selfhost-bin", default=os.environ.get("SE_SELFHOST_BIN"))
     parser.add_argument("--target", choices=("native", "web"), default="native")
     parser.add_argument("-o", "--output", help="SE backend output (.cpp or Web directory)")
-    parser.add_argument("command", choices=("check", "run", "build", "compile", "web"))
+    parser.add_argument("command", choices=("check", "run", "build", "compile", "web", "ccheck", "crun", "cbuild"))
     parser.add_argument("source", help="input .se path")
     args = parser.parse_args(argv)
+
+    if args.command in ("ccheck", "crun", "cbuild"):
+        if args.backend == "se":
+            parser.error("C-prefixed commands require the C++ backend")
+        args.backend = "cmake"
+        args.command = args.command[1:]
+    elif args.backend is None:
+        args.backend = os.environ.get("SE_BACKEND", "se")
+        if args.backend not in ("cmake", "se"):
+            parser.error("SE_BACKEND must be cmake or se")
 
     source = Path(args.source).expanduser().resolve()
     if not source.is_file():
