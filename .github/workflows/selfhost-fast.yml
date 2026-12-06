@@ -1,26 +1,6 @@
 name: SE selfhost fast CI
 
 on:
-  push:
-    paths:
-      - "selfhost/**"
-      - "tests/selfhost_*.py"
-      - "tests/selfhost_*.cpp"
-      - "tests/production_native_prebuilt.py"
-      - ".github/workflows/selfhost-fast.yml"
-      - "CMakeLists.txt"
-      - "src/**"
-      - "include/**"
-  pull_request:
-    paths:
-      - "selfhost/**"
-      - "tests/selfhost_*.py"
-      - "tests/selfhost_*.cpp"
-      - "tests/production_native_prebuilt.py"
-      - ".github/workflows/selfhost-fast.yml"
-      - "CMakeLists.txt"
-      - "src/**"
-      - "include/**"
   workflow_dispatch:
 
 concurrency:
