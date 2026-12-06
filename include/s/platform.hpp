@@ -23,6 +23,12 @@ inline bool combined_platform_builtin(const std::string& name){
 }
 
 inline TypeInfo combined_platform_builtin_type(const std::string& name){
+  if(name=="ai"||name=="tensor"||name=="data"){
+    auto module=name=="data"?ecosystem_builtin_type(name):format_builtin_type(name);
+    auto extra=expansion_builtin_type(name);
+    for(auto& [key,value]:extra.members) module.members[key]=value;
+    return module;
+  }
   if(is_format_builtin(name)) return format_builtin_type(name);
   if(is_expansion_builtin(name)) return expansion_builtin_type(name);
   if(is_ecosystem_builtin(name)){
@@ -41,6 +47,12 @@ inline TypeInfo combined_platform_builtin_type(const std::string& name){
 }
 
 inline std::shared_ptr<ModuleData> combined_platform_builtin_module(const std::string& name,Interpreter& vm){
+  if(name=="ai"||name=="tensor"||name=="data"){
+    auto module=name=="data"?ecosystem_builtin_module(name,vm):format_builtin_module(name,vm);
+    auto extra=expansion_builtin_module(name,vm);
+    for(auto& [key,value]:extra->exports) module->exports[key]=value;
+    return module;
+  }
   if(is_format_builtin(name)) return format_builtin_module(name,vm);
   if(is_expansion_builtin(name)) return expansion_builtin_module(name,vm);
   if(is_ecosystem_builtin(name)){

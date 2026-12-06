@@ -1,6 +1,9 @@
 const MODULES = [
   ['file', 'File reading, writing, copy, move, and directory helpers.'],
   ['path', 'Filesystem path helpers.'],
+  ['clock', 'Scientific standard library.'],
+  ['algorithm', 'Scientific standard library.'],
+  ['stats', 'Scientific standard library.'],
   ['time', 'SE Time value helpers.'],
   ['math', 'Mathematics, trigonometry, combinatorics, and statistics.'],
   ['random', 'Random integer and number generation.'],
@@ -141,6 +144,9 @@ const MODULE_MEMBERS = {
     f('is_file', 'is_file path', 'Check whether a path is a file.'),
     f('is_dir', 'is_dir path', 'Check whether a path is a directory.')
   ],
+  clock: [f('nanos', 'nanos', 'Scientific standard library operation.'), f('micros', 'micros', 'Scientific standard library operation.'), f('millis', 'millis', 'Scientific standard library operation.'), f('seconds', 'seconds', 'Scientific standard library operation.')],
+  algorithm: [f('sort', 'sort', 'Scientific standard library operation.'), f('lower_bound', 'lower_bound', 'Scientific standard library operation.'), f('prefix_sum', 'prefix_sum', 'Scientific standard library operation.'), f('argmax', 'argmax', 'Scientific standard library operation.'), f('argmin', 'argmin', 'Scientific standard library operation.'), f('gcd', 'gcd', 'Scientific standard library operation.')],
+  stats: [f('mean', 'mean', 'Scientific standard library operation.'), f('median', 'median', 'Scientific standard library operation.'), f('variance', 'variance', 'Scientific standard library operation.'), f('stddev', 'stddev', 'Scientific standard library operation.'), f('normalize', 'normalize', 'Scientific standard library operation.')],
   time: [
     f('now', 'now', 'Return the current Time value.'),
     f('unix', 'unix time', 'Convert Time to a Unix timestamp.'),
@@ -314,7 +320,7 @@ const MODULE_MEMBERS = {
     f('post', 'post url body', 'Perform an HTTPS POST request. Fallible.'),
     f('post_json', 'post_json url json', 'POST JSON over HTTPS. Fallible.')
   ],
-  data: [
+  data: [f('unique', 'unique', 'Scientific standard library operation.'), f('counts', 'counts', 'Scientific standard library operation.'), f('concat', 'concat', 'Scientific standard library operation.'), f('chunk', 'chunk', 'Scientific standard library operation.'), 
     f('append', 'append list value', 'Append to a List.'),
     f('extend', 'extend list values', 'Extend a List.'),
     f('insert', 'insert list index value', 'Insert into a List.'),
@@ -636,13 +642,13 @@ const MODULE_MEMBERS = {
   ],
   ssh: [f('run', 'run host username command', 'Run an SSH command using known_hosts. Fallible.')],
   websocket: [f('exchange', 'exchange url message', 'Exchange a message over WSS. Fallible.')],
-  ai: [f('chat', 'chat endpoint api_key model prompt', 'Request an HTTPS chat completion. Fallible.')],
+  ai: [f('relu', 'relu', 'Scientific standard library operation.'), f('sigmoid', 'sigmoid', 'Scientific standard library operation.'), f('tanh', 'tanh', 'Scientific standard library operation.'), f('softmax', 'softmax', 'Scientific standard library operation.'), f('mse', 'mse', 'Scientific standard library operation.'), f('dense', 'dense', 'Scientific standard library operation.'), f('chat', 'chat endpoint api_key model prompt', 'Request an HTTPS chat completion. Fallible.')],
   embedding: [f('create', 'create endpoint api_key model text', 'Request an HTTPS embedding vector. Fallible.')],
   ml: [
     f('linear_regression', 'linear_regression xs ys', 'Fit a one-variable linear regression. Fallible.'),
     f('predict', 'predict model x', 'Predict a numeric value. Fallible.')
   ],
-  tensor: [
+  tensor: [f('zeros', 'zeros', 'Scientific standard library operation.'), f('ones', 'ones', 'Scientific standard library operation.'), f('make', 'make', 'Scientific standard library operation.'), f('tensor_shape', 'tensor_shape', 'Scientific standard library operation.'), f('flatten', 'flatten', 'Scientific standard library operation.'), f('reshape', 'reshape', 'Scientific standard library operation.'), f('tensor_add', 'tensor_add', 'Scientific standard library operation.'), f('multiply', 'multiply', 'Scientific standard library operation.'), f('sum', 'sum', 'Scientific standard library operation.'), f('tensor_matmul', 'tensor_matmul', 'Scientific standard library operation.'), 
     f('shape', 'shape values', 'Return tensor dimensions. Fallible.'),
     f('add', 'add left right', 'Add tensors elementwise. Fallible.'),
     f('matmul', 'matmul left right', 'Multiply 2D tensors. Fallible.')

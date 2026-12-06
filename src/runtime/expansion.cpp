@@ -2,6 +2,7 @@
 #include "s/error.hpp"
 #include "s/platform.hpp"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cctype>
 #include <cstdlib>
@@ -67,8 +68,58 @@ const std::set<std::string>& game_package_members(const std::string& name){
  };
  return members.at(name);
 }
+std::size_t tensor_size(const Args& dims,SourcePos p){std::size_t size=1;for(auto& d:dims){auto x=integer(d,p);if(x<0||x>10000000||(x&&size>10000000/static_cast<std::size_t>(x)))throw Error(p,"Tensor shape exceeds limit.");size*=static_cast<std::size_t>(x);}return size;}
+std::pair<Args,Args> tensor_parts(const Value& v,SourcePos p){auto q=std::get_if<std::shared_ptr<MapData>>(&v.data());if(!q)throw Error(p,"Expected tensor map.");const Value* shape=nullptr;const Value* data=nullptr;for(auto& [k,x]:(*q)->items){if(k=="shape")shape=&x;if(k=="data")data=&x;}if(!shape||!data)throw Error(p,"Tensor requires shape and data.");auto dims=items(*shape,p),values=items(*data,p);if(tensor_size(dims,p)!=values.size())throw Error(p,"Tensor shape does not match data.");for(auto& x:values)num(x,p);return {std::move(dims),std::move(values)};}
+Value tensor_binary(const Args& a,SourcePos p,bool multiply){auto x=tensor_parts(a[0],p),y=tensor_parts(a[1],p);if(x.first.size()!=y.first.size())throw Error(p,"Tensor shapes do not match.");for(std::size_t k=0;k<x.first.size();++k)if(integer(x.first[k],p)!=integer(y.first[k],p))throw Error(p,"Tensor shapes do not match.");Args out;for(std::size_t k=0;k<x.second.size();++k){double u=num(x.second[k],p),v=num(y.second[k],p);out.emplace_back(multiply?u*v:u+v);}return map({{"shape",list(std::move(x.first))},{"data",list(std::move(out))}});}
 std::vector<Entry> entries(const std::string& name){
  const auto txt=t(TypeKind::Text), n=t(TypeKind::Num), i=t(TypeKind::Int), l=list_t(), m=map_t(), b=t(TypeKind::Bool), unknown=TypeInfo{};
+ if(name=="tensor")return {
+  {"zeros",{l},m,[](const Args&a,SourcePos p){auto dims=items(a[0],p);std::size_t size=1;for(auto& d:dims){auto x=integer(d,p);if(x<0||x>10000000||(x&&size>10000000/static_cast<std::size_t>(x)))throw Error(p,"Tensor shape exceeds limit.");size*=static_cast<std::size_t>(x);}return map({{"shape",list(dims)},{"data",list(Args(size,Value(0.0)))}});},true},
+  {"ones",{l},m,[](const Args&a,SourcePos p){auto dims=items(a[0],p);std::size_t size=1;for(auto& d:dims){auto x=integer(d,p);if(x<0||x>10000000||(x&&size>10000000/static_cast<std::size_t>(x)))throw Error(p,"Tensor shape exceeds limit.");size*=static_cast<std::size_t>(x);}return map({{"shape",list(dims)},{"data",list(Args(size,Value(1.0)))}});},true},
+  {"make",{l,l},m,[](const Args&a,SourcePos p){auto dims=items(a[1],p);auto v=vector_of(a[0],p);std::size_t size=1;for(auto& d:dims){auto x=integer(d,p);if(x<0||x>10000000||(x&&size>10000000/static_cast<std::size_t>(x)))throw Error(p,"Tensor shape exceeds limit.");size*=static_cast<std::size_t>(x);}if(size!=v.size())throw Error(p,"Tensor shape does not match data.");Args data;for(double x:v)data.emplace_back(x);return map({{"shape",list(dims)},{"data",list(std::move(data))}});},true},
+  {"tensor_shape",{m},l,[](const Args&a,SourcePos p){return list(tensor_parts(a[0],p).first);},true},
+  {"flatten",{m},l,[](const Args&a,SourcePos p){return list(tensor_parts(a[0],p).second);},true},
+  {"reshape",{m,l},m,[](const Args&a,SourcePos p){auto old=tensor_parts(a[0],p);auto dims=items(a[1],p);if(tensor_size(dims,p)!=old.second.size())throw Error(p,"Reshape changes element count.");return map({{"shape",list(dims)},{"data",list(std::move(old.second))}});},true},
+  {"tensor_add",{m,m},m,[](const Args&a,SourcePos p){return tensor_binary(a,p,false);},true},
+  {"multiply",{m,m},m,[](const Args&a,SourcePos p){return tensor_binary(a,p,true);},true},
+  {"sum",{m},n,[](const Args&a,SourcePos p){auto x=tensor_parts(a[0],p);double sum=0;for(auto& v:x.second)sum+=num(v,p);return Value(sum);},true},
+  {"tensor_matmul",{m,m},m,[](const Args&a,SourcePos p){auto x=tensor_parts(a[0],p),y=tensor_parts(a[1],p);if(x.first.size()!=2||y.first.size()!=2)throw Error(p,"matmul needs rank-2 tensors.");auto rows=integer(x.first[0],p),k=integer(x.first[1],p),cols=integer(y.first[1],p);if(k!=integer(y.first[0],p))throw Error(p,"matmul dimensions do not match.");Args shape={Value(rows),Value(cols)};Args out(tensor_size(shape,p),Value(0.0));for(std::int64_t i=0;i<rows;++i)for(std::int64_t j=0;j<cols;++j){double sum=0;for(std::int64_t z=0;z<k;++z)sum+=num(x.second[i*k+z],p)*num(y.second[z*cols+j],p);out[i*cols+j]=Value(sum);}return map({{"shape",list(shape)},{"data",list(std::move(out))}});},true}
+ };
+ if(name=="data")return {
+  {"unique",{l},l,[](const Args&a,SourcePos p){std::set<std::string> seen;Args out;for(auto& v:items(a[0],p)){auto key=str(v,p);if(seen.insert(key).second)out.push_back(v);}return list(std::move(out));},true},
+  {"counts",{l},m,[](const Args&a,SourcePos p){std::map<std::string,std::int64_t> counts;for(auto& v:items(a[0],p))++counts[str(v,p)];std::vector<std::pair<std::string,Value>> out;for(auto& [k,v]:counts)out.emplace_back(k,Value(v));return map(std::move(out));},true},
+  {"concat",{l,l},l,[](const Args&a,SourcePos p){auto x=items(a[0],p);auto& y=items(a[1],p);x.insert(x.end(),y.begin(),y.end());return list(std::move(x));}},
+  {"chunk",{l,i},l,[](const Args&a,SourcePos p){auto& x=items(a[0],p);auto n=integer(a[1],p);if(n<=0)throw Error(p,"chunk size must be positive.");Args out;for(std::size_t k=0;k<x.size();){auto end=k+std::min(static_cast<std::size_t>(n),x.size()-k);out.push_back(list(Args(x.begin()+k,x.begin()+end)));k=end;}return list(std::move(out));},true}
+ };
+ if(name=="clock")return {
+  {"nanos",{},i,[](const Args&,SourcePos){return Value(static_cast<std::int64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()));}},
+  {"micros",{},i,[](const Args&,SourcePos){return Value(static_cast<std::int64_t>(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()));}},
+  {"millis",{},i,[](const Args&,SourcePos){return Value(static_cast<std::int64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()));}},
+  {"seconds",{},n,[](const Args&,SourcePos){return Value(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count());}}
+ };
+ if(name=="algorithm")return {
+  {"sort",{l},l,[](const Args&a,SourcePos p){auto v=items(a[0],p);for(auto& x:v)if(!std::isfinite(num(x,p)))throw Error(p,"Sort requires finite numbers.");std::stable_sort(v.begin(),v.end(),[&](const Value& x,const Value& y){return num(x,p)<num(y,p);});return list(std::move(v));},true},
+  {"lower_bound",{l,n},i,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);auto x=num(a[1],p);for(double z:v)if(!std::isfinite(z))throw Error(p,"lower_bound requires finite values.");if(!std::isfinite(x)||!std::is_sorted(v.begin(),v.end()))throw Error(p,"lower_bound requires sorted finite values.");return Value(static_cast<std::int64_t>(std::lower_bound(v.begin(),v.end(),x)-v.begin()));},true},
+  {"prefix_sum",{l},l,[](const Args&a,SourcePos p){Args out;double sum=0;for(auto x:vector_of(a[0],p)){sum+=x;out.emplace_back(sum);}return list(std::move(out));}},
+  {"argmax",{l},i,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);if(v.empty())throw Error(p,"argmax needs values.");return Value(static_cast<std::int64_t>(std::max_element(v.begin(),v.end())-v.begin()));},true},
+  {"argmin",{l},i,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);if(v.empty())throw Error(p,"argmin needs values.");return Value(static_cast<std::int64_t>(std::min_element(v.begin(),v.end())-v.begin()));},true},
+  {"gcd",{i,i},i,[](const Args&a,SourcePos p){auto x=integer(a[0],p),y=integer(a[1],p);if(x==INT64_MIN||y==INT64_MIN)throw Error(p,"gcd input out of range.");return Value(std::gcd(x,y));},true}
+ };
+ if(name=="stats")return {
+  {"mean",{l},n,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);if(v.empty())throw Error(p,"mean needs values.");return Value(std::accumulate(v.begin(),v.end(),0.0)/v.size());},true},
+  {"median",{l},n,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);if(v.empty())throw Error(p,"median needs values.");for(auto x:v)if(!std::isfinite(x))throw Error(p,"median requires finite numbers.");std::sort(v.begin(),v.end());auto k=v.size()/2;return Value(v.size()%2?v[k]:v[k-1]/2+v[k]/2);},true},
+  {"variance",{l},n,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);if(v.empty())throw Error(p,"variance needs values.");double mean=0,m2=0;std::size_t k=0;for(double x:v){double d=x-mean;mean+=d/++k;m2+=d*(x-mean);}return Value(m2/k);},true},
+  {"stddev",{l},n,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);if(v.empty())throw Error(p,"stddev needs values.");double mean=0,m2=0;std::size_t k=0;for(double x:v){double d=x-mean;mean+=d/++k;m2+=d*(x-mean);}return Value(std::sqrt(std::max(0.0,m2/k)));},true},
+  {"normalize",{l},l,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);if(v.empty())throw Error(p,"normalize needs values.");auto bounds=std::minmax_element(v.begin(),v.end());double lo=*bounds.first,hi=*bounds.second;Args out;for(double x:v)out.emplace_back(hi==lo?0.0:(x-lo)/(hi-lo));return list(std::move(out));},true}
+ };
+ if(name=="ai")return {
+  {"relu",{n},n,[](const Args&a,SourcePos p){return Value(std::max(0.0,num(a[0],p)));}},
+  {"sigmoid",{n},n,[](const Args&a,SourcePos p){double x=num(a[0],p);double z=std::exp(-std::abs(x));return Value(x>=0?1/(1+z):z/(1+z));}},
+  {"tanh",{n},n,[](const Args&a,SourcePos p){return Value(std::tanh(num(a[0],p)));}},
+  {"softmax",{l},l,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);if(v.empty())throw Error(p,"softmax needs values.");for(double x:v)if(!std::isfinite(x))throw Error(p,"softmax needs finite values.");double max=*std::max_element(v.begin(),v.end()),sum=0;for(auto& x:v){x=std::exp(x-max);sum+=x;}Args out;for(double x:v)out.emplace_back(x/sum);return list(std::move(out));},true},
+  {"mse",{l,l},n,[](const Args&a,SourcePos p){auto x=vector_of(a[0],p),y=vector_of(a[1],p);if(x.empty()||x.size()!=y.size())throw Error(p,"mse needs equal nonempty vectors.");double sum=0;for(std::size_t k=0;k<x.size();++k){double d=x[k]-y[k];sum+=d*d;}return Value(sum/x.size());},true},
+  {"dense",{l,l,l},l,[](const Args&a,SourcePos p){auto x=vector_of(a[0],p),bias=vector_of(a[2],p);auto w=matrix_of(a[1],p);if(w.size()!=bias.size()||w[0].size()!=x.size())throw Error(p,"dense dimensions do not match.");Args out;for(std::size_t k=0;k<w.size();++k)out.emplace_back(std::inner_product(w[k].begin(),w[k].end(),x.begin(),bias[k]));return list(std::move(out));},true}
+ };
  if(name=="url")return {
   {"encode",{txt},txt,[](const Args&a,SourcePos p){return Value(percent_encode(str(a[0],p)));}},
   {"decode",{txt},txt,[](const Args&a,SourcePos p){return Value(percent_decode(str(a[0],p),p));},true},
@@ -193,7 +244,7 @@ std::vector<Entry> entries(const std::string& name){
  return {};
 }
 }
-bool is_expansion_builtin(const std::string& name){static const std::set<std::string> names={"url","encoding","dotenv","config","array","series","matrix","linear","probability","fraction","complex","calculus","units","table","dataset","cookie","cors","http_server","router","dns","physics","collision","template","static","upload","tilemap","gui","window","canvas","input","sprite","sound","keyboard","mouse","animation","scene","image","audio","video","camera"};return names.contains(name);}
+bool is_expansion_builtin(const std::string& name){static const std::set<std::string> names={"tensor","data","clock","algorithm","stats","ai","url","encoding","dotenv","config","array","series","matrix","linear","probability","fraction","complex","calculus","units","table","dataset","cookie","cors","http_server","router","dns","physics","collision","template","static","upload","tilemap","gui","window","canvas","input","sprite","sound","keyboard","mouse","animation","scene","image","audio","video","camera"};return names.contains(name);}
 TypeInfo expansion_builtin_type(const std::string& name){
  if(is_web_package(name)){auto type=platform_builtin_type("web");const auto& allowed=web_package_members(name);for(auto it=type.members.begin();it!=type.members.end();)if(!allowed.contains(it->first))it=type.members.erase(it);else ++it;type.name=name;return type;}
  if(name=="dns")return ecosystem_builtin_type("dns");
