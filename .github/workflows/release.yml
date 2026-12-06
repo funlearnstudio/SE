@@ -52,7 +52,13 @@ jobs:
 
       - name: Build standalone SE compiler (without regression tests)
         if: runner.os != 'Windows'
-        run: python3 tests/selfhost_stage2.py "$PWD/build/se" --build-only
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            command -v clang++
+            export CXX=clang++
+          fi
+          python3 tests/selfhost_stage2.py "$PWD/build/se" --build-only
 
       - name: Stage package (Unix)
         if: runner.os != 'Windows'
