@@ -4,16 +4,24 @@ use stats
 use ai
 use tensor
 use data
+use linear
 
 start = clock.nanos
-say algorithm.gcd 48 18
-say algorithm.sort [3, 1, 2]
-say stats.mean [1, 2, 3]
+values = [3, 1, 2]
+dims = [2, 2]
+labels = ["a", "b", "a"]
+left = [[1, 2], [3, 4]]
+right = [[1, 0], [0, 1]]
+
+say try algorithm.gcd 48 18
+say try algorithm.sort values
+say try stats.mean values
 say ai.relu 3
-say ai.softmax [1, 2, 3]
-a = tensor.ones [2, 2]
-b = tensor.tensor_matmul a a
-say tensor.flatten b
-say data.counts ["a", "b", "a"]
+say try ai.softmax values
+a = try tensor.ones dims
+b = try tensor.tensor_matmul a a
+say try tensor.flatten b
+say try data.counts labels
+say try linear.multiply left right
 finish = clock.nanos
 say finish - start
