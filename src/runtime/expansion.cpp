@@ -1,6 +1,7 @@
 #include "s/expansion.hpp"
 #include "s/error.hpp"
 #include "s/platform.hpp"
+#include "s/gpu_backend.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -91,6 +92,9 @@ void grad_backward(const Grad& root,SourcePos p){std::vector<Grad> order;std::se
 std::vector<double> affine_recurrent(const std::vector<double>& x,const std::vector<double>& h,const Matrix& wx,const Matrix& wh,const std::vector<double>& bias,SourcePos p){if(wx.size()!=wh.size()||wx.size()!=bias.size()||wx[0].size()!=x.size()||wh[0].size()!=h.size())throw Error(p,"Recurrent dimensions mismatch.");require_finite(x,p);require_finite(h,p);require_finite(bias,p);require_finite_matrix(wx,p);require_finite_matrix(wh,p);std::vector<double> out(bias);for(std::size_t j=0;j<out.size();++j){long double sum=bias[j];for(std::size_t k=0;k<x.size();++k)sum+=static_cast<long double>(wx[j][k])*x[k];for(std::size_t k=0;k<h.size();++k)sum+=static_cast<long double>(wh[j][k])*h[k];out[j]=finite_result(sum,p);}return out;}
 double logistic(double x){double z=std::exp(-std::abs(x));return x>=0?1/(1+z):z/(1+z);}
 Matrix attention(const Matrix& q,const Matrix& k,const Matrix& v,bool causal,SourcePos p){require_finite_matrix(q,p);require_finite_matrix(k,p);require_finite_matrix(v,p);if(q[0].size()!=k[0].size()||k.size()!=v.size()||(causal&&q.size()!=k.size()))throw Error(p,"Attention dimensions mismatch.");if(q.size()>10000000/v[0].size())throw Error(p,"Attention output too large.");Matrix out(q.size(),std::vector<double>(v[0].size()));for(std::size_t i=0;i<q.size();++i){std::size_t count=causal?i+1:k.size();std::vector<double> weights(count);for(std::size_t j=0;j<count;++j){long double z=0;for(std::size_t d=0;d<q[i].size();++d)z+=static_cast<long double>(q[i][d])*k[j][d];weights[j]=finite_result(z/std::sqrt(static_cast<long double>(q[i].size())),p);}auto mx=*std::max_element(weights.begin(),weights.end());double sum=0;for(auto& z:weights){z=std::exp(z-mx);sum+=z;}for(std::size_t d=0;d<out[i].size();++d){long double z=0;for(std::size_t j=0;j<count;++j)z+=static_cast<long double>(weights[j]/sum)*v[j][d];out[i][d]=finite_result(z,p);}}return out;}
+template<class T> Value gpu_handle(const char* tag,std::shared_ptr<T> resource){auto h=std::make_shared<NativeHandleData>();h->tag=tag;h->resource=std::move(resource);return Value(h);}
+template<class T> std::shared_ptr<T> gpu_get(const Value& v,const char* tag,SourcePos p){auto h=std::get_if<std::shared_ptr<NativeHandleData>>(&v.data());if(!h||!(*h)||(*h)->tag!=tag||!(*h)->resource)throw Error(p,std::string("Expected live ")+tag+" handle.");return std::static_pointer_cast<T>((*h)->resource);}
+template<class F> Value gpu_call(SourcePos p,F f){try{return f();}catch(const std::exception& e){throw Error(p,e.what());}}
 std::vector<Entry> entries(const std::string& name){
  const auto txt=t(TypeKind::Text), n=t(TypeKind::Num), i=t(TypeKind::Int), l=list_t(), m=map_t(), b=t(TypeKind::Bool), unknown=TypeInfo{};
  if(name=="autograd")return {
@@ -111,6 +115,17 @@ std::vector<Entry> entries(const std::string& name){
   {"cos",{unknown},unknown,[](const Args&a,SourcePos p){auto u=grad_node(a[0],p);double x=u->value;return grad_value(std::cos(x),{{u,-std::sin(x)}},p);},true},
   {"square",{unknown},unknown,[](const Args&a,SourcePos p){auto u=grad_node(a[0],p);double x=u->value;return grad_value(x*x,{{u,2*x}},p);},true},
   {"pow",{unknown,n},unknown,[](const Args&a,SourcePos p){auto u=grad_node(a[0],p);double x=u->value,k=num(a[1],p);return grad_value(std::pow(x,k),{{u,k==0?0:k*std::pow(x,k-1)}},p);},true}
+ };
+ if(name=="device")return {
+  {"available",{txt},b,[](const Args&a,SourcePos p){auto name=str(a[0],p);try{auto dev=gpu::open(name);return Value(static_cast<bool>(dev));}catch(const std::exception&){return Value(false);}}},
+  {"open",{txt},unknown,[](const Args&a,SourcePos p){auto name=str(a[0],p);return gpu_call(p,[&](){return gpu_handle("GPUDevice",gpu::open(name));});},true},
+  {"name",{unknown},txt,[](const Args&a,SourcePos p){return Value(gpu_get<gpu::Backend>(a[0],"GPUDevice",p)->name());},true},
+  {"allocate",{unknown,i},unknown,[](const Args&a,SourcePos p){auto dev=gpu_get<gpu::Backend>(a[0],"GPUDevice",p);auto count=integer(a[1],p);if(count<1||count>10000000)throw Error(p,"Invalid GPU allocation size.");return gpu_call(p,[&](){auto x=std::make_shared<gpu::Allocation>();x->owner=dev;x->memory=dev->allocate(static_cast<std::size_t>(count));return gpu_handle("GPUBuffer",x);});},true},
+  {"upload",{unknown,l},unknown,[](const Args&a,SourcePos p){auto dev=gpu_get<gpu::Backend>(a[0],"GPUDevice",p);auto v=vector_of(a[1],p);require_finite(v,p);std::vector<float> data;data.reserve(v.size());for(double x:v){if(std::abs(x)>std::numeric_limits<float>::max())throw Error(p,"Value exceeds FP32 range.");data.push_back(static_cast<float>(x));}return gpu_call(p,[&](){auto x=std::make_shared<gpu::Allocation>();x->owner=dev;x->memory=dev->allocate(data.size());dev->upload(*x->memory,data);return gpu_handle("GPUBuffer",x);});},true},
+  {"download",{unknown},l,[](const Args&a,SourcePos p){auto x=gpu_get<gpu::Allocation>(a[0],"GPUBuffer",p);return gpu_call(p,[&](){auto v=x->owner->download(*x->memory);Args out;for(auto z:v)out.emplace_back(static_cast<double>(z));return list(std::move(out));});},true},
+  {"size",{unknown},i,[](const Args&a,SourcePos p){auto x=gpu_get<gpu::Allocation>(a[0],"GPUBuffer",p);return Value(static_cast<std::int64_t>(x->memory->count));},true},
+  {"free",{unknown},t(TypeKind::None),[](const Args&a,SourcePos p){auto x=gpu_get<gpu::Allocation>(a[0],"GPUBuffer",p);(void)x;auto h=std::get<std::shared_ptr<NativeHandleData>>(a[0].data());h->resource.reset();return Value{};},true},
+  {"matmul",{unknown,unknown,i,i,i},unknown,[](const Args&a,SourcePos p){auto x=gpu_get<gpu::Allocation>(a[0],"GPUBuffer",p),y=gpu_get<gpu::Allocation>(a[1],"GPUBuffer",p);auto m=integer(a[2],p),n=integer(a[3],p),k=integer(a[4],p);if(m<1||n<1||k<1||m>10000000||n>10000000||k>10000000||m>10000000/n||m>10000000/k||k>10000000/n||x->memory->count!=static_cast<std::size_t>(m*k)||y->memory->count!=static_cast<std::size_t>(k*n)||x->owner!=y->owner)throw Error(p,"GPU matmul dimensions or devices mismatch.");return gpu_call(p,[&](){auto z=std::make_shared<gpu::Allocation>();z->owner=x->owner;z->memory=z->owner->allocate(static_cast<std::size_t>(m*n));z->owner->matmul(*x->memory,*y->memory,*z->memory,static_cast<std::uint32_t>(m),static_cast<std::uint32_t>(n),static_cast<std::uint32_t>(k));return gpu_handle("GPUBuffer",z);});},true}
  };
  if(name=="numeric")return {
   {"abs",{l},l,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);require_finite(v,p);for(auto& x:v)x=finite_result(std::abs(x),p);return numeric_list(v);},true},
@@ -394,7 +409,7 @@ std::vector<Entry> entries(const std::string& name){
  return {};
 }
 }
-bool is_expansion_builtin(const std::string& name){static const std::set<std::string> names={"autograd","numeric","ml","tensor","data","clock","algorithm","stats","ai","url","encoding","dotenv","config","array","series","matrix","linear","probability","fraction","complex","calculus","units","table","dataset","cookie","cors","http_server","router","dns","physics","collision","template","static","upload","tilemap","gui","window","canvas","input","sprite","sound","keyboard","mouse","animation","scene","image","audio","video","camera"};return names.contains(name);}
+bool is_expansion_builtin(const std::string& name){static const std::set<std::string> names={"device","autograd","numeric","ml","tensor","data","clock","algorithm","stats","ai","url","encoding","dotenv","config","array","series","matrix","linear","probability","fraction","complex","calculus","units","table","dataset","cookie","cors","http_server","router","dns","physics","collision","template","static","upload","tilemap","gui","window","canvas","input","sprite","sound","keyboard","mouse","animation","scene","image","audio","video","camera"};return names.contains(name);}
 TypeInfo expansion_builtin_type(const std::string& name){
  if(is_web_package(name)){auto type=platform_builtin_type("web");const auto& allowed=web_package_members(name);for(auto it=type.members.begin();it!=type.members.end();)if(!allowed.contains(it->first))it=type.members.erase(it);else ++it;type.name=name;return type;}
  if(name=="dns")return ecosystem_builtin_type("dns");
