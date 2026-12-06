@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: [main, feature/selfhost-default-cli]
     paths:
       - 'selfhost/**'
       - 'tools/se'
@@ -65,8 +65,10 @@ jobs:
           cp selfhost/*.hpp "package/$bundle/selfhost/"
           cp tools/se "package/$bundle/tools/se"
           cp build/se "package/$bundle/bin/se"
-          "package/$bundle/tools/se" --backend cmake check examples/hello.se
-          "package/$bundle/tools/se" --backend se check selfhost/cases/language_core.se
+          "package/$bundle/tools/se" ccheck examples/hello.se
+          "package/$bundle/tools/se" scheck selfhost/cases/language_core.se
+          "package/$bundle/tools/se" crun examples/hello.se
+          "package/$bundle/tools/se" srun selfhost/cases/language_core.se
           cp selfhost/README.md "package/$bundle/SELFHOST_README.md"
           cp LICENSE "package/$bundle/LICENSE"
           cat > "package/$bundle/SELECT_BACKEND.txt" <<'HELP'
@@ -78,7 +80,7 @@ jobs:
           The separate stable CMake/C++ compiler is available in release v0.8.0.
           HELP
           (cd package && tar -czf "$bundle.tar.gz" "$bundle")
-          shasum -a 256 "package/$bundle.tar.gz" > "package/$bundle.tar.gz.sha256"
+          (cd package && shasum -a 256 "$bundle.tar.gz" > "$bundle.tar.gz.sha256")
       - name: Upload selectable SE-written compiler (not CMake)
         uses: actions/upload-artifact@v4
         with:
@@ -87,6 +89,10 @@ jobs:
             package/${{ matrix.asset }}.tar.gz
             package/${{ matrix.asset }}.tar.gz.sha256
           if-no-files-found: error
+      - name: Verify portable archive checksum
+        run: |
+          cd package
+          shasum -a 256 -c "${{ matrix.asset }}.tar.gz.sha256"
 
   publish-experimental:
     name: Publish verified dual compiler preview
