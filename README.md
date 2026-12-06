@@ -10,7 +10,7 @@ SE 是一門以 C++20 實作、低標點、重視安全性的程式語言。它�
 Language / 語言: SE
 CLI / 指令:       se
 Source / 原始碼:  .se
-Version / 版本: SE 0.10.0
+Version / 版本: SE 0.10.1
 ```
 
 ```se
@@ -22,11 +22,11 @@ else
     say "Hello " + name
 ```
 
-## Compiler / 編譯器 (0.10.0)
+## Compiler / 編譯器 (0.10.1)
 
 Use `se run`, `se build`, `se check` (or their c-prefixed aliases). The experimental selfhost backend is suspended; source is retained.
 
-[Scientific standard library](docs/scientific-stdlib.md)
+[Scientific standard library](docs/scientific-stdlib.md) · [Native AI, Autograd and GPU reference](docs/native-ai.md)
 
 ## Start here / 從這裡開始
 
@@ -56,22 +56,22 @@ curl -fsSL https://raw.githubusercontent.com/funlearnstudio/SE/main/install.sh |
 irm https://raw.githubusercontent.com/funlearnstudio/SE/main/install.ps1 | iex
 ```
 
-### Upgrade / 更新到 0.8.0
+### Upgrade / 更新到 0.10.1
 
-Rerun the installation command above to update to the latest stable release. To install exactly 0.8.0:
+Rerun the installation command above to update to the latest stable release. To install exactly 0.10.1:
 
-重新執行上方安裝指令即可更新至最新正式版。指定安裝 0.8.0：
+重新執行上方安裝指令即可更新至最新正式版。指定安裝 0.10.1：
 
 macOS / Linux:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/funlearnstudio/SE/main/install.sh | SE_VERSION=0.8.0 sh
+curl -fsSL https://raw.githubusercontent.com/funlearnstudio/SE/main/install.sh | SE_VERSION=0.10.1 sh
 ```
 
 Windows PowerShell:
 
 ```powershell
-$env:SE_VERSION = '0.8.0'
+$env:SE_VERSION = '0.10.1'
 irm https://raw.githubusercontent.com/funlearnstudio/SE/main/install.ps1 | iex
 Remove-Item Env:SE_VERSION
 ```
@@ -82,11 +82,11 @@ Both installers verify the package against the release's SHA-256 checksums. Wind
 
 ### Downloads / 下載
 
-[SE 0.8.0 release and platform packages / 正式版與各平台安裝包](https://github.com/funlearnstudio/SE/releases/tag/v0.8.0)
+[SE 0.10.1 release and platform packages / 正式版與各平台安裝包](https://github.com/funlearnstudio/SE/releases/tag/v0.10.1)
 
 Supported prebuilt packages / 預編譯平台：macOS Apple Silicon (arm64)、macOS Intel (x64)、Linux x64、Windows x64。
 
-[VS Code extension 0.8.0 / VS Code 擴充套件](https://github.com/funlearnstudio/SE/releases/download/v0.8.0/se-language-0.8.0.vsix) — install using **Extensions → … → Install from VSIX**.
+[VS Code extension 0.10.1 / VS Code 擴充套件](https://github.com/funlearnstudio/SE/releases/download/v0.10.1/se-language-0.10.1.vsix) — install using **Extensions → … → Install from VSIX**.
 
 ### Changes in 0.8.0 / 0.8.0 更新
 

@@ -1,0 +1,129 @@
+use test
+use numeric
+use ai
+use ml
+use autograd
+use device
+use tensor
+
+xs = [1, 2, 3]
+ys = [2, 4, 6]
+dot_value = try numeric.dot xs ys
+test.equal dot_value 28.0
+
+x = try autograd.variable 3
+y = try autograd.variable 2
+z = try autograd.multiply x x
+loss = try autograd.add z y
+try autograd.backward loss
+dx = try autograd.grad x
+dy = try autograd.grad y
+test.equal dx 6.0
+test.equal dy 1.0
+
+dims = [2, 2]
+tx_data = [1, 2, 3, 4]
+tx = try autograd.tensor tx_data dims
+tw = try autograd.tensor tx_data dims
+tp = try autograd.tensor_matmul tx tw
+tl = try autograd.tensor_sum tp
+try autograd.backward tl
+tg = try autograd.tensor_grad tx
+test.equal tg[0] 3.0
+test.equal tg[1] 7.0
+test.equal tg[2] 3.0
+test.equal tg[3] 7.0
+
+image = [[1, 2], [3, 4]]
+kernel = [[1, 1], [1, 1]]
+conv = try ai.conv2d image kernel 1 0
+test.equal conv[0][0] 10.0
+upstream = [[1]]
+gradients = try ai.conv2d_backward image kernel upstream 1 0
+weight_gradient = gradients["weight_grad"]
+test.equal weight_gradient[1][1] 4.0
+pool = try ai.max_pool2d image 2 1
+test.equal pool[0][0] 4.0
+pool_grad = try ai.max_pool2d_backward image upstream 2 1
+test.equal pool_grad[1][1] 1.0
+
+nchw_shape = [1, 2, 2, 2]
+kernel_shape = [1, 2, 1, 1]
+pixels = [1, 2, 3, 4, 5, 6, 7, 8]
+filter_values = [1, 2]
+conv_bias = [0]
+nchw_input = try tensor.make pixels nchw_shape
+nchw_weights = try tensor.make filter_values kernel_shape
+nchw_result = try ai.conv2d_nchw nchw_input nchw_weights conv_bias 1 0
+flat_result = try tensor.flatten nchw_result
+test.equal flat_result[0] 11.0
+test.equal flat_result[3] 20.0
+up_shape = [1, 1, 2, 2]
+up_grad = try tensor.ones up_shape
+nchw_grad = try ai.conv2d_nchw_backward nchw_input nchw_weights up_grad 1 0
+nchw_dw = nchw_grad["weight_grad"]
+flat_dw = try tensor.flatten nchw_dw
+test.equal flat_dw[0] 10.0
+test.equal flat_dw[1] 26.0
+
+train_x = [[0, 0], [1, 1], [10, 10], [11, 11]]
+train_y = [0, 0, 1, 1]
+query = [0, 1]
+prediction = try ml.knn_classify train_x train_y query 1
+test.equal prediction 0
+clusters = try ml.kmeans train_x 2 20 42
+say clusters
+
+q = [[0, 0]]
+k = [[0, 0], [0, 0]]
+v = [[2, 4], [4, 8]]
+att = try ai.attention q k v false
+test.equal att[0][0] 3.0
+test.equal att[0][1] 6.0
+
+h = [0]
+w = [[0]]
+bias = [0]
+rnn = try ai.rnn_step h h w w bias
+test.equal rnn[0] 0.0
+gate = [[0], [0], [0], [0]]
+gate_bias = [0, 0, 0, 0]
+lstm = try ai.lstm_step h h h gate gate gate_bias
+state = lstm["hidden"]
+test.equal state[0] 0.0
+
+for backend in ["metal", "cuda"]
+    if device.available backend
+        gpu = try device.open backend
+        a = try device.upload gpu xs
+        rhs = [2, 2, 2]
+        b = try device.upload gpu rhs
+        c = try device.matmul a b 1 1 3
+        result = try device.download c
+        test.equal result[0] 12.0
+        try device.free c
+        try device.free b
+        try device.free a
+        buffer = try device.allocate gpu 3
+        try device.write buffer xs
+        copied = try device.download buffer
+        test.equal copied[2] 3.0
+        try device.zero buffer
+        zeroed = try device.download buffer
+        test.equal zeroed[2] 0.0
+        try device.free buffer
+        gpu_dims = [2, 2]
+        gpu_values = [1, 2, 3, 4]
+        cpu_tensor = try tensor.make gpu_values gpu_dims
+        gpu_tensor = try tensor.to cpu_tensor gpu
+        gpu_product = try tensor.gpu_matmul gpu_tensor gpu_tensor
+        cpu_product = try tensor.from_device gpu_product
+        flattened = try tensor.flatten cpu_product
+        test.equal flattened[0] 7.0
+        test.equal flattened[3] 22.0
+        try tensor.gpu_free gpu_product
+        try tensor.gpu_free gpu_tensor
+        say "GPU verified: " + backend
+    else
+        say "GPU unavailable: " + backend
+say "AI native smoke passed"
