@@ -47,7 +47,7 @@ def run(argv: list[str] | None = None) -> int:
     parser.add_argument("--selfhost-bin", default=os.environ.get("SE_SELFHOST_BIN"))
     parser.add_argument("--target", choices=("native", "web"), default="native")
     parser.add_argument("-o", "--output", help="SE backend output (.cpp or Web directory)")
-    parser.add_argument("command", choices=("check", "run", "build", "compile", "web", "ccheck", "crun", "cbuild"))
+    parser.add_argument("command", choices=("check", "run", "build", "compile", "web", "ccheck", "crun", "cbuild", "scheck", "srun", "sbuild"))
     parser.add_argument("source", help="input .se path")
     args = parser.parse_args(argv)
 
@@ -55,6 +55,11 @@ def run(argv: list[str] | None = None) -> int:
         if args.backend == "se":
             parser.error("C-prefixed commands require the C++ backend")
         args.backend = "cmake"
+        args.command = args.command[1:]
+    elif args.command in ("scheck", "srun", "sbuild"):
+        if args.backend == "cmake":
+            parser.error("S-prefixed commands require the SE backend")
+        args.backend = "se"
         args.command = args.command[1:]
     elif args.backend is None:
         args.backend = os.environ.get("SE_BACKEND", "se")
