@@ -73,7 +73,7 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def verify(se: Path) -> None:
+def verify(se: Path, build_only: bool = False) -> None:
     with tempfile.TemporaryDirectory(prefix="se-stage3-") as tmp:
         root = Path(tmp)
         bundled_source = root / "compiler_bundle.se"
@@ -116,6 +116,13 @@ def verify(se: Path) -> None:
         compile_source(stage1, bundled_source, stage2_cpp)
         compile_native(stage2_cpp, stage2)
 
+        if build_only:
+            exported = ROOT / "build" / ("se-selfhost.exe" if os.name == "nt" else "se-selfhost")
+            shutil.copy2(stage2, exported)
+            shutil.copy2(stage2_cpp, exported.with_suffix(".cpp"))
+            print("EXPORTED STAGE2 COMPILER (verification skipped):", exported)
+            return
+
         # Stage2 independently recompiles its own SE source to produce Stage3.
         compile_source(stage2, bundled_source, stage3_cpp)
         compile_native(stage3_cpp, stage3)
@@ -157,13 +164,13 @@ def verify(se: Path) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != "--build-only"):
         raise SystemExit("Usage: python3 tests/selfhost_stage2.py /path/to/se")
     se_binary = Path(sys.argv[1]).expanduser().resolve()
     if not se_binary.is_file():
         raise SystemExit(f"SE bootstrap executable not found: {se_binary}")
     try:
-        verify(se_binary)
+        verify(se_binary, build_only=len(sys.argv) == 3)
     except (RuntimeError, subprocess.TimeoutExpired) as exc:
         print("STAGE2/3 NOT VERIFIED:", exc, file=sys.stderr)
         raise SystemExit(1)
