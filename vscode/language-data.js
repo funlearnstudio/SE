@@ -148,6 +148,11 @@ const MODULE_MEMBERS = {
   algorithm: [f('sort', 'sort', 'Scientific standard library operation.'), f('lower_bound', 'lower_bound', 'Scientific standard library operation.'), f('prefix_sum', 'prefix_sum', 'Scientific standard library operation.'), f('argmax', 'argmax', 'Scientific standard library operation.'), f('argmin', 'argmin', 'Scientific standard library operation.'), f('gcd', 'gcd', 'Scientific standard library operation.')],
   stats: [f('mean', 'mean', 'Scientific standard library operation.'), f('median', 'median', 'Scientific standard library operation.'), f('variance', 'variance', 'Scientific standard library operation.'), f('stddev', 'stddev', 'Scientific standard library operation.'), f('normalize', 'normalize', 'Scientific standard library operation.')],
   time: [
+    ...['nanos','micros','millis','seconds','now_iso','timestamp'].map(name=>f(name,name,'Time and monotonic clock helper.')),
+    f('unix_precise','unix_precise time','Fractional Unix seconds.'),
+    f('from_timestamp','from_timestamp timestamp','Convert Unix timestamp to UTC text.'),
+    f('format','format timestamp format','Format a timestamp.'),
+    f('add_seconds','add_seconds timestamp seconds','Add seconds to a timestamp.'),
     f('now', 'now', 'Return the current Time value.'),
     f('unix', 'unix time', 'Convert Time to a Unix timestamp.'),
     f('from_unix', 'from_unix timestamp', 'Convert a Unix timestamp to Time.'),
@@ -645,6 +650,8 @@ const MODULE_MEMBERS = {
   ai: [f('relu', 'relu', 'Scientific standard library operation.'), f('sigmoid', 'sigmoid', 'Scientific standard library operation.'), f('tanh', 'tanh', 'Scientific standard library operation.'), f('softmax', 'softmax', 'Scientific standard library operation.'), f('mse', 'mse', 'Scientific standard library operation.'), f('dense', 'dense', 'Scientific standard library operation.'), f('chat', 'chat endpoint api_key model prompt', 'Request an HTTPS chat completion. Fallible.')],
   embedding: [f('create', 'create endpoint api_key model text', 'Request an HTTPS embedding vector. Fallible.')],
   ml: [
+    f('predict_many','predict_many model xs','Batch linear predictions. Fallible.'),
+    ...['correlation','covariance','r2','mae','rmse'].map(name=>f(name,name+' xs ys','Numeric analysis. Fallible.')),
     f('linear_regression', 'linear_regression xs ys', 'Fit a one-variable linear regression. Fallible.'),
     f('predict', 'predict model x', 'Predict a numeric value. Fallible.')
   ],
