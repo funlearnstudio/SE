@@ -191,6 +191,11 @@ std::shared_ptr<ModuleData> Interpreter::builtin_module(const std::string&name){
       gmtime_r(&raw,&tm);
 #endif
       std::ostringstream out;out<<std::put_time(&tm,"%Y-%m-%dT%H:%M:%SZ");return Value(out.str());});
+    auto clock=combined_platform_builtin_module("clock",*this);
+    for(auto& [key,value]:clock->exports)m->exports[key]=value;
+    auto calendar=combined_platform_builtin_module("datetime",*this);
+    for(auto& [key,value]:calendar->exports)m->exports[key=="now"?"now_iso":key]=value;
+    m->exports["unix_precise"]=callable("time.unix_precise",1,1,[](const std::vector<Value>&a,SourcePos p){auto t=std::get_if<TimeData>(&a[0].data());if(!t)throw Error(p,"time.unix_precise needs Time.");return Value(std::chrono::duration<double>(t->point.time_since_epoch()).count());});
   }
   else if(name=="file"){
     m->exports["read"]=env_->get("read",{});m->exports["write"]=env_->get("write",{});m->exports["append"]=env_->get("append",{});m->exports["open"]=env_->get("open",{});
