@@ -1,0 +1,106 @@
+use test
+use ai
+use autograd
+use math
+
+dims = [1, 2, 2, 2]
+wdims = [1, 2, 1, 1]
+bdims = [1]
+pixels = [1, 2, 3, 4, 5, 6, 7, 8]
+weights = [1, 2]
+zeros = [0]
+x = try autograd.tensor pixels dims
+w = try autograd.tensor weights wdims
+bias = try autograd.tensor zeros bdims
+conv = try autograd.conv2d x w bias 1 0
+pooled = try autograd.max_pool2d conv 2 1
+loss = try autograd.tensor_sum pooled
+try autograd.backward loss
+dw = try autograd.tensor_grad w
+db = try autograd.tensor_grad bias
+test.equal dw[0] 4.0
+test.equal dw[1] 8.0
+test.equal db[0] 1.0
+updated = try autograd.tensor_step w 0.125
+updated_values = try autograd.tensor_values updated
+test.equal updated_values[0] 0.5
+test.equal updated_values[1] 1.0
+
+seqdims = [2, 1]
+onedim = [1, 1]
+ones = [1, 1]
+seq = try autograd.tensor ones seqdims
+hidden = try autograd.tensor zeros bdims
+wx = try autograd.tensor zeros onedim
+wh = try autograd.tensor zeros onedim
+rb = try autograd.tensor zeros bdims
+recurrent = try autograd.rnn_sequence seq hidden wx wh rb
+r_loss = try autograd.tensor_sum recurrent
+try autograd.backward r_loss
+r_grad = try autograd.tensor_grad wx
+test.equal r_grad[0] 2.0
+
+gate_dims = [4, 1]
+gate_bias_dims = [4]
+gate_values = [0, 0, 0, 0]
+cell = try autograd.tensor zeros bdims
+lwx = try autograd.tensor gate_values gate_dims
+lwh = try autograd.tensor gate_values gate_dims
+lb = try autograd.tensor gate_values gate_bias_dims
+lstm = try autograd.lstm_sequence seq hidden cell lwx lwh lb
+lout = lstm["output"]
+l_loss = try autograd.tensor_sum lout
+try autograd.backward l_loss
+l_grad = try autograd.tensor_grad lb
+test.equal l_grad[2] 0.625
+
+qdims = [1, 2]
+kv_dims = [2, 2]
+q_data = [0, 0]
+k_data = [0, 0, 0, 0]
+v_data = [2, 4, 4, 8]
+q = try autograd.tensor q_data qdims
+k = try autograd.tensor k_data kv_dims
+v = try autograd.tensor v_data kv_dims
+att = try autograd.attention q k v 1 false
+a_loss = try autograd.tensor_sum att
+try autograd.backward a_loss
+vg = try autograd.tensor_grad v
+test.equal vg[0] 0.5
+test.equal vg[3] 0.5
+
+# Finite-difference validation for the differentiable Transformer encoder.
+input_data = [1, 2, 3, 0]
+ident = [1, 0, 0, 1]
+zero_bias = [0, 0]
+tdims = [2, 2]
+tdim = [2]
+inp = try autograd.tensor input_data tdims
+wq = try autograd.tensor ident tdims
+wk = try autograd.tensor ident tdims
+wv = try autograd.tensor ident tdims
+wo = try autograd.tensor ident tdims
+w1 = try autograd.tensor ident tdims
+w2 = try autograd.tensor ident tdims
+b1 = try autograd.tensor zero_bias tdim
+b2 = try autograd.tensor zero_bias tdim
+enc = try autograd.transformer_encoder inp wq wk wv wo w1 b1 w2 b2 1 0.1
+row = try autograd.tensor_row enc 0
+mask_data = [1, 0]
+mask = try autograd.tensor mask_data tdim
+selected = try autograd.tensor_multiply row mask
+enc_loss = try autograd.tensor_sum selected
+try autograd.backward enc_loss
+qgrad = try autograd.tensor_grad wq
+
+input_matrix = [[1, 2], [3, 0]]
+ident_matrix = [[1, 0], [0, 1]]
+plus = [[1.00001, 0.0], [0.0, 1.0]]
+minus = [[0.99999, 0.0], [0.0, 1.0]]
+enc_plus = try ai.transformer_encoder input_matrix plus ident_matrix ident_matrix ident_matrix ident_matrix zero_bias ident_matrix zero_bias 1 0.1
+enc_minus = try ai.transformer_encoder input_matrix minus ident_matrix ident_matrix ident_matrix ident_matrix zero_bias ident_matrix zero_bias 1 0.1
+fd = (enc_plus[0][0] - enc_minus[0][0]) / 0.00002
+difference = math.abs (fd - qgrad[0])
+correct = difference < 0.0001
+test.ok correct
+say "AI training gradient tests passed"
