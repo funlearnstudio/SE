@@ -1,3 +1,14 @@
+# SE 0.9.0 — Dual compiler integration (experimental selfhost)
+
+- `se crun`, `se cbuild`, `se ccheck`: use the production C++ implementation.
+- `se srun`, `se sbuild`, `se scheck`: use the standalone SE-written compiler in macOS and Linux packages. Python 3 and a C++20 compiler are required.
+- Unprefixed production CLI commands remain available for compatibility.
+- Windows packages currently include only the C++ implementation.
+- The SE-written compiler supports a subset of the production language and APIs. Full semantic parity is not established.
+- Automatic regression and strict self-host verification are disabled at the maintainer's request for this release. The standalone compiler is built through Stage2, but the new release has not passed full regression tests.
+
+## Previous release
+
 # SE 0.8.0 — Language and Developer Tooling
 
 SE 0.8.0 adds substantial functionality to the production C++ SE compiler and its VS Code extension while retaining indentation-based syntax.
