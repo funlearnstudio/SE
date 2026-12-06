@@ -1,0 +1,26 @@
+name: Native AI development validation
+on:
+  push:
+    branches: [feature/native-ai-learning]
+  workflow_dispatch:
+concurrency:
+  group: native-ai-development
+  cancel-in-progress: true
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+      - run: cmake --build build --config Release --parallel 2
+      - name: Verify numerical output
+        shell: bash
+        run: |
+          exe=./build/se
+          if [ "$RUNNER_OS" = "Windows" ]; then exe=./build/Release/se.exe; fi
+          "$exe" run examples/scientific_preview.se
+          "$exe" run examples/native_ai_smoke.se
