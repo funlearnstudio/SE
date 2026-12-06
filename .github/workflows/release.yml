@@ -45,7 +45,7 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel
 
-      - name: Scientific smoke test
+      - name: Scientific smoke test (SE syntax)
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
