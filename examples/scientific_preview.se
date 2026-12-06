@@ -1,4 +1,5 @@
-use clock
+use time
+use ml
 use algorithm
 use stats
 use ai
@@ -6,7 +7,7 @@ use tensor
 use data
 use linear
 
-start = clock.nanos
+start = time.nanos
 values = [3, 1, 2]
 dims = [2, 2]
 labels = ["a", "b", "a"]
@@ -23,5 +24,15 @@ b = try tensor.tensor_matmul a a
 say try tensor.flatten b
 say try data.counts labels
 say try linear.multiply left right
-finish = clock.nanos
+finish = time.nanos
 say finish - start
+
+xs = [1, 2, 3, 4]
+ys = [3, 5, 7, 9]
+model = try ml.linear_regression xs ys
+say model
+say try ml.predict model 5
+predictions = try ml.predict_many model xs
+say try ml.r2 ys predictions
+say try ml.rmse ys predictions
+say time.now_iso
