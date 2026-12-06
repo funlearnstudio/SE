@@ -1,14 +1,7 @@
 name: SE self-host compiler downloadable build
 
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main, feature/selfhost-default-cli]
-    paths:
-      - 'selfhost/**'
-      - 'tools/se'
-      - '.github/workflows/dual-compiler.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -100,7 +93,7 @@ jobs:
     needs: [package-independent-linux]
     permissions:
       contents: write
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@v4
       - name: Download both independently verified packages
