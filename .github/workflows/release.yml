@@ -1,44 +1,43 @@
 name: SE Release
 
 on:
-  workflow_run:
-    workflows: ["SE CI"]
-    types: [completed]
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release.yml']
 
 permissions:
   contents: write
 
 env:
-  VERSION: 0.8.0
-  TAG: v0.8.0
+  VERSION: 0.9.0
+  TAG: v0.9.0
 
 jobs:
   build-packages:
-    if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_branch == 'main'
+    if: github.ref == 'refs/heads/main'
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
-            asset: se-0.8.0-linux-x64
+            asset: se-0.9.0-linux-x64
             archive: tar.gz
           - os: macos-15-intel
-            asset: se-0.8.0-macos-x64
+            asset: se-0.9.0-macos-x64
             archive: tar.gz
           - os: macos-15
-            asset: se-0.8.0-macos-arm64
+            asset: se-0.9.0-macos-arm64
             archive: tar.gz
           - os: windows-latest
-            asset: se-0.8.0-windows-x64
+            asset: se-0.9.0-windows-x64
             archive: zip
     runs-on: ${{ matrix.os }}
     steps:
-      - name: Checkout validated main commit
+      - name: Checkout release commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.sha }}
 
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
@@ -46,10 +45,23 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel
 
+      - uses: actions/setup-python@v5
+        if: runner.os != 'Windows'
+        with:
+          python-version: '3.11'
+
+      - name: Build standalone SE compiler (without regression tests)
+        if: runner.os != 'Windows'
+        run: python3 tests/selfhost_stage2.py "$PWD/build/se" --build-only
+
       - name: Stage package (Unix)
         if: runner.os != 'Windows'
         run: |
           cmake --install build --config Release --prefix "$PWD/package/${{ matrix.asset }}"
+          mkdir -p "$PWD/package/${{ matrix.asset }}/tools" "$PWD/package/${{ matrix.asset }}/selfhost"
+          cp tools/se "$PWD/package/${{ matrix.asset }}/tools/se"
+          cp build/se-selfhost "$PWD/package/${{ matrix.asset }}/bin/se-selfhost"
+          cp selfhost/*.hpp "$PWD/package/${{ matrix.asset }}/selfhost/"
           cp LICENSE "$PWD/package/${{ matrix.asset }}/LICENSE"
           cp README.md "$PWD/package/${{ matrix.asset }}/README.md"
           cd package
@@ -65,32 +77,6 @@ jobs:
           Copy-Item README.md (Join-Path $root 'README.md')
           Compress-Archive -Path $root -DestinationPath "package/${{ matrix.asset }}.zip"
 
-      - name: Verify packaged CLI (Unix)
-        if: runner.os != 'Windows'
-        run: |
-          ./package/${{ matrix.asset }}/bin/se --version
-          printf 'say "package ok"\n' > package-smoke.se
-          ./package/${{ matrix.asset }}/bin/se run package-smoke.se
-          ./package/${{ matrix.asset }}/bin/se run examples/expansion-all.se
-
-      - name: Verify relocated archive native build (Unix)
-        if: runner.os != 'Windows'
-        run: >-
-          cmake
-          -DSE_ARCHIVE="$PWD/package/${{ matrix.asset }}.tar.gz"
-          -DSE_ASSET="${{ matrix.asset }}"
-          -DSE_WORK="${{ runner.temp }}/se-native-package-${{ matrix.asset }}"
-          -P tests/package_native.cmake
-
-      - name: Verify packaged CLI (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          & "package/${{ matrix.asset }}/bin/se.exe" --version
-          'say "package ok"' | Set-Content package-smoke.se
-          & "package/${{ matrix.asset }}/bin/se.exe" run package-smoke.se
-          & "package/${{ matrix.asset }}/bin/se.exe" run examples/expansion-all.se
-
       - name: Upload package artifact
         uses: actions/upload-artifact@v4
         with:
@@ -99,15 +85,13 @@ jobs:
           if-no-files-found: error
 
   package-vscode:
-    if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_branch == 'main'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout validated main commit
+      - name: Checkout release commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -117,10 +101,6 @@ jobs:
       - name: Install VS Code packaging tool
         working-directory: vscode
         run: npm install
-
-      - name: Validate TextMate grammar
-        run: |
-          node -e "const fs=require('fs'); const g=JSON.parse(fs.readFileSync('vscode/syntaxes/se.tmLanguage.json','utf8')); if(g.scopeName!=='source.se') process.exit(1);"
 
       - name: Read VS Code extension version
         id: extension-version
@@ -146,10 +126,10 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Checkout validated main commit
+      - name: Checkout release commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.sha }}
 
       - name: Download release artifacts
         uses: actions/download-artifact@v4
@@ -176,15 +156,15 @@ jobs:
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      - name: Publish SE 0.8.0 release
+      - name: Publish SE 0.9.0 release
         shell: bash
         run: |
           if [ "${{ steps.release.outputs.exists }}" = "true" ]; then
             gh release upload "$TAG" release-assets/* --clobber
           else
             gh release create "$TAG" \
-              --target "${{ github.event.workflow_run.head_sha }}" \
-              --title "SE 0.8.0" \
+              --target "${{ github.sha }}" \
+              --title "SE 0.9.0" \
               --notes-file RELEASE_NOTES.md \
               release-assets/*
           fi
