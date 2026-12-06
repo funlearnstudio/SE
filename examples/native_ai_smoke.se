@@ -104,6 +104,25 @@ for backend in ["metal", "cuda"]
         try device.free c
         try device.free b
         try device.free a
+        buffer = try device.allocate gpu 3
+        try device.write buffer xs
+        copied = try device.download buffer
+        test.equal copied[2] 3.0
+        try device.zero buffer
+        zeroed = try device.download buffer
+        test.equal zeroed[2] 0.0
+        try device.free buffer
+        gpu_dims = [2, 2]
+        gpu_values = [1, 2, 3, 4]
+        cpu_tensor = try tensor.make gpu_values gpu_dims
+        gpu_tensor = try tensor.to cpu_tensor gpu
+        gpu_product = try tensor.gpu_matmul gpu_tensor gpu_tensor
+        cpu_product = try tensor.from_device gpu_product
+        flattened = try tensor.flatten cpu_product
+        test.equal flattened[0] 7.0
+        test.equal flattened[3] 22.0
+        try tensor.gpu_free gpu_product
+        try tensor.gpu_free gpu_tensor
         say "GPU verified: " + backend
     else
         say "GPU unavailable: " + backend
