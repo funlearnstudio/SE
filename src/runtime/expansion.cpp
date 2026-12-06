@@ -142,8 +142,8 @@ std::vector<Entry> entries(const std::string& name){
  if(name=="series")return {
   {"sum",{l},n,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);return Value(std::accumulate(v.begin(),v.end(),0.0));}},
   {"mean",{l},n,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);if(v.empty())throw Error(p,"Mean needs values.");return Value(std::accumulate(v.begin(),v.end(),0.0)/v.size());},true},
-  {"min",{l},n,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);return Value(*std::min_element(v.begin(),v.end()));}},
-  {"max",{l},n,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);return Value(*std::max_element(v.begin(),v.end()));}},
+  {"min",{l},n,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);if(v.empty())throw Error(p,"Minimum needs values.");return Value(*std::min_element(v.begin(),v.end()));}},
+  {"max",{l},n,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);if(v.empty())throw Error(p,"Maximum needs values.");return Value(*std::max_element(v.begin(),v.end()));}},
   {"diff",{l},l,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);std::vector<Value> out;for(std::size_t k=1;k<v.size();++k)out.emplace_back(v[k]-v[k-1]);return list(std::move(out));}},
   {"lag",{l,i},l,[](const Args&a,SourcePos p){auto& v=items(a[0],p);auto k=integer(a[1],p);if(k<0)throw Error(p,"series.lag needs a non-negative lag.");std::vector<Value> out;for(std::size_t j=static_cast<std::size_t>(k);j<v.size();++j)out.push_back(v[j-static_cast<std::size_t>(k)]);return list(std::move(out));},true},
   {"moving_average",{l,i},l,[](const Args&a,SourcePos p){auto v=vector_of(a[0],p);auto w=integer(a[1],p);if(w<=0||static_cast<std::size_t>(w)>v.size())throw Error(p,"Window must be between 1 and series length.");std::vector<Value> out;double sum=std::accumulate(v.begin(),v.begin()+w,0.0);out.emplace_back(sum/w);for(std::size_t j=static_cast<std::size_t>(w);j<v.size();++j){sum+=v[j]-v[j-static_cast<std::size_t>(w)];out.emplace_back(sum/w);}return list(std::move(out));},true},
