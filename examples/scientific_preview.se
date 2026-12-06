@@ -1,0 +1,19 @@
+use clock
+use algorithm
+use stats
+use ai
+use tensor
+use data
+
+start = clock.nanos()
+say algorithm.gcd 48 18
+say algorithm.sort [3, 1, 2]
+say stats.mean [1, 2, 3]
+say ai.relu 3
+say ai.softmax [1, 2, 3]
+a = tensor.ones [2, 2]
+b = tensor.matmul a a
+say tensor.flatten b
+say data.counts ["a", "b", "a"]
+finish = clock.nanos()
+say finish - start
