@@ -92,7 +92,8 @@ def verify(se: Path, build_only: bool = False) -> None:
 
         # Production SE can syntax-check the bundle before the expensive
         # compiler self-translation. This is a real SE parser/typechecker pass.
-        invoke([str(se), "check", str(bundled_source)])
+        if not build_only:
+            invoke([str(se), "check", str(bundled_source)])
         # Stage0 is allowed to use the production compiler/runtime ONCE.
         # Build the SE-written driver as a native executable to avoid the
         # interpreter overhead of translating the full bundled compiler.
