@@ -20,7 +20,7 @@ class DispatchTests(unittest.TestCase):
             source = Path(directory) / "main.se"
             source.write_text('say "hello"\n')
             for command in ("run", "check", "build"):
-                for prefix, expected in (("", "SE self-host"), ("c", "CMake SE")):
+                for prefix, expected in (("", "SE self-host"), ("s", "SE self-host"), ("c", "CMake SE")):
                     with self.subTest(command=prefix + command), patch.dict(os.environ, {}, clear=True), patch.object(launcher, "select_binary", side_effect=ValueError("sentinel")) as select:
                         with self.assertRaises(SystemExit):
                             launcher.run([prefix + command, str(source)])
@@ -35,6 +35,8 @@ class DispatchTests(unittest.TestCase):
                 self.assertEqual(execute.call_args.args[0], ["/fake/se", "run", str(source)])
             with self.assertRaises(SystemExit):
                 launcher.run(["--backend", "se", "crun", str(source)])
+            with self.assertRaises(SystemExit):
+                launcher.run(["--backend", "cmake", "srun", str(source)])
 
 
 if __name__ == "__main__":
