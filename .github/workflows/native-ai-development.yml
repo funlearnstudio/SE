@@ -24,3 +24,4 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then exe=./build/Release/se.exe; fi
           "$exe" run examples/scientific_preview.se
           "$exe" run examples/native_ai_smoke.se
+          "$exe" run examples/native_ai_training.se
