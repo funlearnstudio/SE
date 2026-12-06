@@ -12,7 +12,7 @@ say stats.mean [1, 2, 3]
 say ai.relu 3
 say ai.softmax [1, 2, 3]
 a = tensor.ones [2, 2]
-b = tensor.matmul a a
+b = tensor.tensor_matmul a a
 say tensor.flatten b
 say data.counts ["a", "b", "a"]
 finish = clock.nanos()
