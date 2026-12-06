@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <complex>
 #include <numeric>
+#include <random>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -99,6 +100,11 @@ std::vector<Entry> entries(const std::string& name){
   {"rmse",{l,l},n,[](const Args&a,SourcePos p){auto x=vector_of(a[0],p),y=vector_of(a[1],p);if(x.empty()||x.size()!=y.size())throw Error(p,"RMSE needs matching nonempty Lists.");long double sum=0;for(std::size_t j=0;j<x.size();++j){long double d=static_cast<long double>(x[j])-y[j];sum+=d*d;}return Value(finite_result(std::sqrt(sum/x.size()),p));},true}
  };
  if(name=="tensor")return {
+  {"scale",{m,n},m,[](const Args&a,SourcePos p){auto x=tensor_parts(a[0],p);auto k=num(a[1],p);for(auto& v:x.second)v=Value(finite_result(static_cast<long double>(num(v,p))*k,p));return map({{"shape",list(std::move(x.first))},{"data",list(std::move(x.second))}});},true},
+  {"mean",{m},n,[](const Args&a,SourcePos p){auto x=tensor_parts(a[0],p);if(x.second.empty())throw Error(p,"Tensor mean needs elements.");long double sum=0;for(auto& v:x.second)sum+=num(v,p);return Value(finite_result(sum/x.second.size(),p));},true},
+  {"transpose",{m},m,[](const Args&a,SourcePos p){auto x=tensor_parts(a[0],p);if(x.first.size()!=2)throw Error(p,"Transpose needs a rank-2 tensor.");auto rows=integer(x.first[0],p),cols=integer(x.first[1],p);Args out(x.second.size());for(std::int64_t i=0;i<rows;++i)for(std::int64_t j=0;j<cols;++j)out[j*rows+i]=x.second[i*cols+j];return map({{"shape",list({Value(cols),Value(rows)})},{"data",list(std::move(out))}});},true},
+  {"randn",{l,i},m,[](const Args&a,SourcePos p){auto dims=items(a[0],p);auto count=tensor_size(dims,p);std::mt19937_64 rng(static_cast<std::uint64_t>(integer(a[1],p)));std::normal_distribution<double> normal(0,1);Args out;out.reserve(count);for(std::size_t j=0;j<count;++j)out.emplace_back(normal(rng));return map({{"shape",list(dims)},{"data",list(std::move(out))}});},true},
+
   {"zeros",{l},m,[](const Args&a,SourcePos p){auto dims=items(a[0],p);std::size_t size=1;for(auto& d:dims){auto x=integer(d,p);if(x<0||x>10000000||(x&&size>10000000/static_cast<std::size_t>(x)))throw Error(p,"Tensor shape exceeds limit.");size*=static_cast<std::size_t>(x);}return map({{"shape",list(dims)},{"data",list(Args(size,Value(0.0)))}});},true},
   {"ones",{l},m,[](const Args&a,SourcePos p){auto dims=items(a[0],p);std::size_t size=1;for(auto& d:dims){auto x=integer(d,p);if(x<0||x>10000000||(x&&size>10000000/static_cast<std::size_t>(x)))throw Error(p,"Tensor shape exceeds limit.");size*=static_cast<std::size_t>(x);}return map({{"shape",list(dims)},{"data",list(Args(size,Value(1.0)))}});},true},
   {"make",{l,l},m,[](const Args&a,SourcePos p){auto dims=items(a[1],p);auto v=vector_of(a[0],p);std::size_t size=1;for(auto& d:dims){auto x=integer(d,p);if(x<0||x>10000000||(x&&size>10000000/static_cast<std::size_t>(x)))throw Error(p,"Tensor shape exceeds limit.");size*=static_cast<std::size_t>(x);}if(size!=v.size())throw Error(p,"Tensor shape does not match data.");Args data;for(double x:v)data.emplace_back(x);return map({{"shape",list(dims)},{"data",list(std::move(data))}});},true},
