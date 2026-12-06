@@ -10,7 +10,7 @@ SE 是一門以 C++20 實作、低標點、重視安全性的程式語言。它�
 Language / 語言: SE
 CLI / 指令:       se
 Source / 原始碼:  .se
-Version / 版本: SE 0.9.0
+Version / 版本: SE 0.10.0
 ```
 
 ```se
@@ -22,20 +22,11 @@ else
     say "Hello " + name
 ```
 
-## Dual compiler / 雙編譯器 (0.9.0)
+## Compiler / 編譯器 (0.10.0)
 
-```bash
-se crun main.se
-se cbuild main.se
-se ccheck main.se
-se srun main.se
-se sbuild main.se
-se scheck main.se
-```
+Use `se run`, `se build`, `se check` (or their c-prefixed aliases). The experimental selfhost backend is suspended; source is retained.
 
-C-prefixed commands use the production C++ compiler. S-prefixed commands use the experimental SE-written compiler in macOS/Linux packages and require Python 3 and C++20. Windows currently supports the C++ compiler only. Full feature parity and regression verification are not established. Existing unprefixed commands retain their production behavior.
-
-C 前綴使用原 C++ 編譯器；S 前綴使用實驗性 SE 自編譯器（macOS/Linux，需 Python 3 與 C++20 編譯器）。Windows 暫僅支援 C++ 編譯器。尚未完成完整相容性及回歸驗證。
+[Scientific standard library](docs/scientific-stdlib.md)
 
 ## Start here / 從這裡開始
 
