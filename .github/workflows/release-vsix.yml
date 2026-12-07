@@ -1,0 +1,57 @@
+name: Release SE VS Code Extension
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'vscode/package.json'
+      - '.github/workflows/release-vsix.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: se-vsix-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate and package extension
+        working-directory: vscode
+        shell: bash
+        run: |
+          node --check extension.js
+          node --check editor-tools.js
+          node --check semantic-colors.js
+          npm run test:colors
+          node lsp-test.js
+          npm install --no-audit --no-fund
+          version="$(node -p 'require("./package.json").version')"
+          npx vsce package --no-dependencies --out "../se-language-$version.vsix"
+      - name: Publish extension-only GitHub Release
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p 'require("./vscode/package.json").version')"
+          tag="vscode-v$version"
+          asset="se-language-$version.vsix"
+          sha256sum "$asset" > SHA256SUMS.txt
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite published assets."
+            exit 0
+          fi
+          gh release create "$tag" "$asset" SHA256SUMS.txt \
+            --target "$GITHUB_SHA" \
+            --title "SE VS Code Extension $version" \
+            --latest=false \
+            --notes "Standalone SE editor extension. Install the VSIX via VS Code: Install from VSIX. This release does not change the SE compiler or runtime version."
