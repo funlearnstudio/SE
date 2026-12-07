@@ -2,7 +2,7 @@
 
 [繁體中文版](README-zh-TW.md)
 
-Official Visual Studio Code support for SE source files (`.se`). Version 0.8.0 synchronizes module completion, member signatures, and syntax highlighting with the expanded SE runtime. The bundled syntax guide and live compiler diagnostics are included.
+Official Visual Studio Code support for SE source files (`.se`). Version 0.11.0 synchronizes module completion, member signatures, and syntax highlighting with the expanded SE runtime. The bundled syntax guide and live compiler diagnostics are included.
 
 ## Core features
 
@@ -120,3 +120,11 @@ The package filename/version follows the extension's current package metadata; d
 
 - [SE Documentation](../docs/README.md)
 - [GitHub Syntax Highlighting](../docs/github-syntax-highlighting.md)
+
+## Python-style editor colors and project tools
+
+Choose **SE Python Dark+** in Preferences: Color Theme for familiar VS Code Python/Dark+ colors. Standard TextMate and semantic scopes also work with other themes. Semantic colors are lightweight editor heuristics, not compiler name resolution. Disable them with `se.semanticHighlighting.enabled`.
+
+New Command Palette actions: **SE: Browse Standard Library**, **SE: Test Project**, **SE: Build Web Page**, and **SE: Show CLI Version**. Web output defaults to `dist` and can be configured with `se.web.outputDirectory`. The project commands require a trusted workspace and an installed SE CLI.
+
+Run `npm run test:colors` in `vscode/` to test semantic token classification.

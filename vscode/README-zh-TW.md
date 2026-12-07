@@ -126,3 +126,9 @@ npx vsce package
 
 - [SE 文件總覽](../docs/README-zh-TW.md)
 - [GitHub Syntax Highlighting](../docs/github-syntax-highlighting-zh-TW.md)
+
+## Python 風格配色與專案工具（0.11.0）
+
+在 VS Code 的「色彩佈景主題」選擇 **SE Python Dark+**，即可使用 Python 常見的 Dark+ 配色。其他主題仍可使用標準 TextMate 與語意色彩。語意辨識是輕量編輯器分析，而非編譯器完整名稱解析，可透過 `se.semanticHighlighting.enabled` 關閉。
+
+新增命令：**SE: Browse Standard Library**（搜尋標準函式庫）、**SE: Test Project**（測試專案）、**SE: Build Web Page**（建置網頁）、**SE: Show CLI Version**（顯示 CLI 版本）。網頁輸出預設為 `dist`，可在 `se.web.outputDirectory` 修改。執行命令需要信任工作區並安裝 SE CLI。

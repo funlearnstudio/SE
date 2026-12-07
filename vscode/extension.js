@@ -14,6 +14,7 @@ const diagnosticGenerations = new Map();
 const SE_COMPLETIONS = [
   ['say', 'keyword', 'Output a value.'],
   ['ask', 'keyword', 'Read user input.'],
+  ['read', 'keyword', 'Read typed standard input.'],
   ['make', 'keyword', 'Define a function.'],
   ['give', 'keyword', 'Return a value.'],
   ['if', 'keyword', 'Start a conditional branch.'],
@@ -805,6 +806,7 @@ function createFormattingProvider() {
 }
 
 function activate(context) {
+  require('./editor-tools').activateEditorTools(context);
   const selector = { language: 'se', scheme: 'file' };
   diagnosticCollection = vscode.languages.createDiagnosticCollection('se');
 

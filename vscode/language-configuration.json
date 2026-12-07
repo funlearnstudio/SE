@@ -15,7 +15,11 @@
   "autoClosingPairs": [
     {
       "open": "\"",
-      "close": "\""
+      "close": "\"",
+      "notIn": [
+        "string",
+        "comment"
+      ]
     },
     {
       "open": "[",
@@ -41,7 +45,10 @@
     ]
   ],
   "indentationRules": {
-    "increaseIndentPattern": "^\\\\s*(?:if|else|for|while|repeat|make|type|try|match|case)(?:\\\\s+.*)?$",
-    "decreaseIndentPattern": "^\\s*else(?:\\s+\\w+)?\\s*$"
+    "increaseIndentPattern": "^\\s*(?:(?:if|else|for|while|repeat|make|type|match|case|when|page|html|css|js|style)(?:\\s+[^#]*)?|try)\\s*(?:#.*)?$",
+    "decreaseIndentPattern": "^\\s*(?:else|case)\\b.*$"
+  },
+  "folding": {
+    "offSide": true
   }
 }
