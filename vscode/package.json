@@ -1,8 +1,8 @@
 {
   "name": "se-language",
   "displayName": "SE Language",
-  "description": "Official SE language support with multi-value ask input, standard-library IntelliSense, live diagnostics, syntax guide, navigation, snippets, and run/check/build commands",
-  "version": "0.10.1",
+  "description": "Official SE language support with Python-style highlighting, semantic colors, IntelliSense, live diagnostics, module explorer, and project tools",
+  "version": "0.11.0",
   "publisher": "funlearnstudio",
   "license": "MIT",
   "icon": "icons/se.png",
@@ -34,7 +34,11 @@
     "onCommand:se.checkProblems",
     "onCommand:se.build",
     "onCommand:se.openGuide",
-    "onCommand:se.format"
+    "onCommand:se.format",
+    "onCommand:se.browseModules",
+    "onCommand:se.testProject",
+    "onCommand:se.buildWeb",
+    "onCommand:se.showVersion"
   ],
   "main": "./extension.js",
   "contributes": {
@@ -92,6 +96,26 @@
         "command": "se.openGuide",
         "title": "SE: Open Syntax Guide",
         "icon": "$(book)"
+      },
+      {
+        "command": "se.browseModules",
+        "title": "SE: Browse Standard Library",
+        "icon": "$(library)"
+      },
+      {
+        "command": "se.testProject",
+        "title": "SE: Test Project",
+        "icon": "$(beaker)"
+      },
+      {
+        "command": "se.buildWeb",
+        "title": "SE: Build Web Page",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "se.showVersion",
+        "title": "SE: Show CLI Version",
+        "icon": "$(info)"
       }
     ],
     "menus": {
@@ -137,6 +161,21 @@
           "command": "se.format",
           "when": "resourceLangId == se",
           "group": "navigation@5"
+        },
+        {
+          "command": "se.buildWeb",
+          "when": "resourceLangId == se",
+          "group": "seTools@1"
+        },
+        {
+          "command": "se.testProject",
+          "when": "resourceLangId == se",
+          "group": "seTools@2"
+        },
+        {
+          "command": "se.browseModules",
+          "when": "resourceLangId == se",
+          "group": "seTools@3"
         }
       ]
     },
@@ -184,12 +223,71 @@
           "minimum": 100,
           "maximum": 5000,
           "description": "Delay in milliseconds before checking an SE file after typing."
+        },
+        "se.semanticHighlighting.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable lightweight semantic coloring for SE identifiers."
+        },
+        "se.web.outputDirectory": {
+          "type": "string",
+          "default": "dist",
+          "description": "Web build output directory, relative to the project folder."
         }
       }
-    }
+    },
+    "themes": [
+      {
+        "label": "SE Python Dark+",
+        "uiTheme": "vs-dark",
+        "path": "./themes/se-python-dark.json"
+      }
+    ],
+    "configurationDefaults": {
+      "[se]": {
+        "editor.semanticHighlighting.enabled": true,
+        "editor.insertSpaces": true,
+        "editor.tabSize": 4
+      }
+    },
+    "semanticTokenScopes": [
+      {
+        "language": "se",
+        "scopes": {
+          "namespace": [
+            "support.namespace.se"
+          ],
+          "function": [
+            "entity.name.function.se"
+          ],
+          "method": [
+            "entity.name.function.member.se"
+          ],
+          "parameter": [
+            "variable.parameter.se"
+          ],
+          "variable": [
+            "variable.other.readwrite.se"
+          ],
+          "property": [
+            "variable.other.member.se"
+          ],
+          "type": [
+            "entity.name.type.se"
+          ],
+          "class": [
+            "entity.name.type.se"
+          ],
+          "typeParameter": [
+            "entity.name.type.parameter.se"
+          ]
+        }
+      }
+    ]
   },
   "scripts": {
-    "package": "vsce package"
+    "package": "vsce package",
+    "test:colors": "node semantic-colors-test.js"
   },
   "devDependencies": {
     "@vscode/vsce": "^3.0.0"
