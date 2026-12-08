@@ -10,7 +10,7 @@ struct SourcePos { int line = 1; int column = 1; };
 enum class TokenKind {
   End, Newline, Indent, Dedent,
   Identifier, Integer, Number, String, Duration,
-  True, False, Say, Ask, If, Else, Repeat, For, In, While, Make, Give,
+  True, False, Say, Ask, If, Else, Repeat, For, In, While, Break, Continue, Make, Give,
   Type, Use, Try, Fail, Set, Map, Match, Case,
   And, Or, Not,
   Plus, Minus, Star, Slash, Percent, Power,

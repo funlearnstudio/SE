@@ -11,7 +11,7 @@ const documents = new Map();
 const pending = new Map();
 const roots = [];
 const ignored = new Set(['.git', '.se', 'node_modules', 'build', 'dist', '.next']);
-const keywords = ['say','ask','read','make','give','if','else','repeat','for','while',
+const keywords = ['say','ask','read','make','give','if','else','repeat','for','while','break','continue',
   'in','use','type','match','case','try','fail','true','false','and','or','not'];
 let stopped = false;
 function send(msg) {

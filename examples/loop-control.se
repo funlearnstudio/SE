@@ -1,0 +1,35 @@
+# Loop control regression
+total = 0
+for i in 1..6
+    if i == 2
+        continue
+    if i == 5
+        break
+    total += i
+say total
+n = 0
+while n < 6
+    n += 1
+    if n == 2
+        continue
+    if n == 4
+        break
+    say n
+n = 0
+repeat 8
+    n += 1
+    if n == 1
+        continue
+    if n == 3
+        break
+    say n
+say n
+total = 0
+repeat 3
+    for j in 1..5
+        if j == 2
+            continue
+        if j == 4
+            break
+        total += j
+say total

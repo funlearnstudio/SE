@@ -12,7 +12,7 @@ std::vector<Token> Lexer::scan() {
     {"true",TokenKind::True},{"false",TokenKind::False},{"say",TokenKind::Say},
     {"ask",TokenKind::Ask},{"if",TokenKind::If},{"else",TokenKind::Else},
     {"repeat",TokenKind::Repeat},{"for",TokenKind::For},{"in",TokenKind::In},
-    {"while",TokenKind::While},{"make",TokenKind::Make},{"give",TokenKind::Give},
+    {"while",TokenKind::While},{"break",TokenKind::Break},{"continue",TokenKind::Continue},{"make",TokenKind::Make},{"give",TokenKind::Give},
     {"type",TokenKind::Type},{"use",TokenKind::Use},{"try",TokenKind::Try},
     {"fail",TokenKind::Fail},{"set",TokenKind::Set},{"map",TokenKind::Map},
     {"match",TokenKind::Match},{"case",TokenKind::Case},

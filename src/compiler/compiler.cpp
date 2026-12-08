@@ -139,6 +139,8 @@ std::string CppCompiler::stmt(const ast::StmtPtr&s) const{
     for(std::size_t i=0;i<x->cases.size();++i){if(i)cases+=",";cases+="ast::MatchCase{"+pos(x->cases[i].pos)+","+expr(x->cases[i].pattern)+","+block(x->cases[i].body)+"}";}cases+="}";
     return "std::make_shared<ast::Match>("+pos(x->pos)+","+expr(x->value)+","+cases+","+block(x->else_block)+")";
   }
+  if(std::dynamic_pointer_cast<ast::Break>(s))return "std::make_shared<ast::Break>("+pos(s->pos)+")";
+  if(std::dynamic_pointer_cast<ast::Continue>(s))return "std::make_shared<ast::Continue>("+pos(s->pos)+")";
   if(auto x=std::dynamic_pointer_cast<ast::Repeat>(s))return "std::make_shared<ast::Repeat>("+pos(x->pos)+","+expr(x->count)+","+block(x->body)+")";
   if(auto x=std::dynamic_pointer_cast<ast::For>(s))return "std::make_shared<ast::For>("+pos(x->pos)+","+strings(x->names)+","+expr(x->values)+","+block(x->body)+")";
   if(auto x=std::dynamic_pointer_cast<ast::While>(s))return "std::make_shared<ast::While>("+pos(x->pos)+","+expr(x->condition)+","+block(x->body)+")";

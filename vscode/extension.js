@@ -22,6 +22,8 @@ const SE_COMPLETIONS = [
   ['repeat', 'keyword', 'Repeat a block a fixed number of times.'],
   ['for', 'keyword', 'Loop over values.'],
   ['while', 'keyword', 'Repeat while a condition is true.'],
+  ['break', 'keyword', 'Exit the innermost loop.'],
+  ['continue', 'keyword', 'Skip to the next iteration of the innermost loop.'],
   ['in', 'keyword', 'Used for iteration and membership.'],
   ['use', 'keyword', 'Import an SE module.'],
   ['type', 'keyword', 'Define a user type.'],

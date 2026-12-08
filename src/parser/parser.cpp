@@ -29,6 +29,13 @@ ast::Block Parser::block(){
   return result;
 }
 
+ast::Block Parser::loop_block(){
+  ++loop_depth_; try { auto b=block(); --loop_depth_; return b; } catch(...) { --loop_depth_; throw; }
+}
+ast::Block Parser::isolated_block(){
+  auto old=loop_depth_; loop_depth_=0; try { auto b=block(); loop_depth_=old; return b; } catch(...) { loop_depth_=old; throw; }
+}
+
 ast::TypeRef Parser::type_ref(){
   auto name=take(TokenKind::Identifier,"Write a type name here.");
   std::vector<ast::TypeRef> args;
@@ -58,7 +65,7 @@ std::shared_ptr<ast::Function> Parser::function(SourcePos start){
   }
   ast::TypeRef result_type;
   if(match(TokenKind::Arrow)) result_type=type_ref();
-  auto b=block();
+  auto b=isolated_block();
 
   // Once a normal make block contains a Web section, preserve the shorter
   // component form `text value` by lowering it into the same Web AST. This is
@@ -203,7 +210,7 @@ ast::StmtPtr Parser::web_section(SourcePos start,const std::string& kind){
       std::string event;
       if(check(TokenKind::Identifier)||check(TokenKind::String))event=tokens_[at_++].text;
       else throw Error(peek().pos,"Write an event after when, like when click.");
-      auto body=block();
+      auto body=isolated_block();
       section->events.push_back({item.pos,std::move(event),std::move(body)});
       continue;
     }
@@ -320,15 +327,21 @@ ast::StmtPtr Parser::statement(){
     --at_;
   }
   if(match(TokenKind::Fail)){ auto e=expression(); line_end(); return std::make_shared<ast::Fail>(start.pos,e); }
-  if(match(TokenKind::Repeat)){ auto n=expression(); auto b=block(); return std::make_shared<ast::Repeat>(start.pos,n,std::move(b)); }
+  if(match(TokenKind::Break)||match(TokenKind::Continue)){
+    if(!loop_depth_)throw Error(start.pos,start.text+" can only be used inside a loop.");
+    line_end();
+    if(start.kind==TokenKind::Break)return std::make_shared<ast::Break>(start.pos);
+    return std::make_shared<ast::Continue>(start.pos);
+  }
+  if(match(TokenKind::Repeat)){ auto n=expression(); auto b=loop_block(); return std::make_shared<ast::Repeat>(start.pos,n,std::move(b)); }
   if(match(TokenKind::For)){
     std::vector<std::string> names;
     names.push_back(take(TokenKind::Identifier,"Give the loop value a name after 'for'.").text);
     if(check(TokenKind::Identifier)) names.push_back(tokens_[at_++].text);
-    take(TokenKind::In,"Use 'in' before the values to loop over."); auto values=expression(); auto b=block();
+    take(TokenKind::In,"Use 'in' before the values to loop over."); auto values=expression(); auto b=loop_block();
     return std::make_shared<ast::For>(start.pos,std::move(names),values,std::move(b));
   }
-  if(match(TokenKind::While)){ auto c=expression(); auto b=block(); return std::make_shared<ast::While>(start.pos,c,std::move(b)); }
+  if(match(TokenKind::While)){ auto c=expression(); auto b=loop_block(); return std::make_shared<ast::While>(start.pos,c,std::move(b)); }
   if(match(TokenKind::Make)) return function(start.pos);
   if(match(TokenKind::Give)){ auto e=expression(); line_end(); return std::make_shared<ast::Give>(start.pos,e); }
   auto left=expression();

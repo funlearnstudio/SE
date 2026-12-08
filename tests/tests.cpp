@@ -24,6 +24,13 @@ template<class F>bool throws_error(F f){try{f();return false;}catch(const s::Err
 template<class F>bool throws_runtime(F f){try{f();return false;}catch(const s::RuntimeFailure&){return true;}}
 
 int main(){
+  // Loop control: all loop kinds, nested loops, and invalid contexts.
+  EXPECT(run("# Loop control regression\ntotal = 0\nfor i in 1..6\n    if i == 2\n        continue\n    if i == 5\n        break\n    total += i\nsay total\nn = 0\nwhile n < 6\n    n += 1\n    if n == 2\n        continue\n    if n == 4\n        break\n    say n\nn = 0\nrepeat 8\n    n += 1\n    if n == 1\n        continue\n    if n == 3\n        break\n    say n\nsay n\ntotal = 0\nrepeat 3\n    for j in 1..5\n        if j == 2\n            continue\n        if j == 4\n            break\n        total += j\nsay total\n")=="8\n1\n3\n2\n3\n12\n");
+  EXPECT(throws_error([]{check("break\n");}));
+  EXPECT(throws_error([]{check("continue\n");}));
+  EXPECT(throws_error([]{check("repeat 2\n    make bad\n        break\n");}));
+  EXPECT(throws_error([]{check("repeat 2\n    break 1\n");}));
+  EXPECT(run("for i in 1..3\n    try\n        if i == 1\n            continue\n        if i == 3\n            break\n        say i\n    else error\n        say 99\n")== "2\n");
   // S 0.1 compatibility.
   {s::Lexer l("if true\n    say 1\nsay 2\n");auto t=l.scan();int i=0,d=0;for(auto&x:t){i+=x.kind==s::TokenKind::Indent;d+=x.kind==s::TokenKind::Dedent;}EXPECT(i==1&&d==1);}
   EXPECT(run("say 2 + 3 * 4\n")=="14\n");

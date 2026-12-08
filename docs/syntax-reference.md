@@ -37,6 +37,17 @@ A newer source revision may also accept `elif` as an alias for `else if`.
 
 ## Loops
 
+`break` exits the innermost `for`, `while`, or `repeat` loop. `continue` skips the rest of its current iteration. Both are standalone statements and are invalid outside loops (including inside a nested function without its own loop). Supported by the C++ backend; self-hosted backend unchanged.
+
+```se
+for i in 1..10
+    if i == 3
+        continue
+    if i == 7
+        break
+    say i
+```
+
 ```se
 repeat count
     ...

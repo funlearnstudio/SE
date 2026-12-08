@@ -275,6 +275,8 @@ private:
       }
       out_<<"\n";return;
     }
+    if(std::dynamic_pointer_cast<ast::Break>(statement)){indent(depth);out_<<"break;\n";return;}
+    if(std::dynamic_pointer_cast<ast::Continue>(statement)){indent(depth);out_<<"continue;\n";return;}
     if(auto repeat=std::dynamic_pointer_cast<ast::Repeat>(statement)){
       auto name="__seRepeat"+std::to_string(locals_.size());indent(depth);out_<<"for(let "<<name<<"=0;"<<name<<"<"<<expression_js(repeat->count,bindings_)<<";"<<name<<"+=1){\n";
       for(const auto& item:repeat->body){emit(item,depth+1);}

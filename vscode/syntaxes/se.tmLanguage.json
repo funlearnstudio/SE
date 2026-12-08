@@ -205,7 +205,7 @@
         },
         {
           "name": "keyword.control.loop.se",
-          "match": "\\b(?:for|in|while|repeat)\\b"
+          "match": "\\b(?:for|in|while|repeat|break|continue)\\b"
         },
         {
           "name": "keyword.control.flow.se",

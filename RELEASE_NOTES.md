@@ -1,11 +1,6 @@
-# SE 0.10.1
+# SE 0.10.2
 
-Native scientific and AI runtime expansion, with 199 native API entries across numeric (51), ai (52), ml (13), tensor (19), autograd (46), device (11) and stats (7), including previously existing entries.
-
-- C++ numeric arrays, statistical operations, KNN, K-means, and regression.
-- CPU reverse-mode automatic differentiation for scalars and shaped tensors; differentiable linear layers, batched NCHW convolution, pooling, RNN/LSTM sequences, attention and a Transformer encoder block.
-- Metal and CUDA driver backends for persistent FP32 GPU buffers, uploads/downloads, and rank-2 matrix multiplication; no silent CPU fallback.
-- VS Code completions and complete API reference: docs/native-ai.md.
-- Development validation passed Linux x64, macOS ARM64 and Windows x64 CPU and gradient tests; Metal GPU buffer and tensor multiplication passed on macOS. CUDA hardware was unavailable and hardware execution remains unverified.
-
-The selfhost compiler remains suspended and unmodified. CPU autodiff and neural training, GPU matrix multiplication only; not full PyTorch compatibility. The release workflow verifies scientific and training smoke tests on every packaged platform.
+- Add `break` and `continue` for `for`, `while`, and `repeat` on the C++ backend (interpreter, native build, browser code generation).
+- Reject loop-control statements outside loops and across function/event boundaries.
+- Add loop-control regression tests and example, syntax documentation, and VS Code 0.11.1 keyword highlighting/completions.
+- Self-hosted compiler remains unchanged and disabled in the CLI.

@@ -158,6 +158,8 @@ const ui={
       indent(depth);out_<<"if("<<expression(x->condition)<<"){\n";block(x->then_block,depth+1);indent(depth);out_<<"}";
       if(!x->else_block.empty()){out_<<"else{\n";block(x->else_block,depth+1);indent(depth);out_<<"}";}out_<<"\n";return;
     }
+    if(std::dynamic_pointer_cast<ast::Break>(s)){indent(depth);out_<<"break;\n";return;}
+    if(std::dynamic_pointer_cast<ast::Continue>(s)){indent(depth);out_<<"continue;\n";return;}
     if(auto x=std::dynamic_pointer_cast<ast::Repeat>(s)){
       auto n="__seRepeat"+std::to_string(temp_++);indent(depth);out_<<"for(let "<<n<<"=0;"<<n<<"<"<<expression(x->count)<<";"<<n<<"+=1){\n";block(x->body,depth+1);indent(depth);out_<<"}\n";return;
     }

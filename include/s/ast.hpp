@@ -68,6 +68,8 @@ struct If final : Stmt { If(SourcePos p,ExprPtr c,Block t,Block e):Stmt(p),condi
 struct Repeat final : Stmt { Repeat(SourcePos p,ExprPtr c,Block b):Stmt(p),count(std::move(c)),body(std::move(b)){} ExprPtr count; Block body; };
 struct For final : Stmt { For(SourcePos p,std::vector<std::string> n,ExprPtr v,Block b):Stmt(p),names(std::move(n)),values(std::move(v)),body(std::move(b)){} std::vector<std::string> names; ExprPtr values; Block body; };
 struct While final : Stmt { While(SourcePos p,ExprPtr c,Block b):Stmt(p),condition(std::move(c)),body(std::move(b)){} ExprPtr condition; Block body; };
+struct Break final : Stmt { explicit Break(SourcePos p):Stmt(p){} };
+struct Continue final : Stmt { explicit Continue(SourcePos p):Stmt(p){} };
 struct Function final : Stmt {
   Function(SourcePos p,std::string n,std::vector<std::string> a,Block b,std::vector<std::string> g={},std::vector<TypeRef> pt={},TypeRef rt={})
       :Stmt(p),name(std::move(n)),params(std::move(a)),body(std::move(b)),generic_params(std::move(g)),param_types(std::move(pt)),result_type(std::move(rt)){}

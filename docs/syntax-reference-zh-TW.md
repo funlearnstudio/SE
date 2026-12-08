@@ -37,6 +37,17 @@ else
 
 ## 迴圈
 
+`break` 結束最內層 `for`、`while` 或 `repeat` 迴圈；`continue` 跳過目前迭代的剩餘程式。兩者皆為獨立敘述，不能在迴圈外使用，亦不能跨越函式邊界。此版本由 C++ 後端支援，自舉編譯器維持不變。
+
+```se
+for i in 1..10
+    if i == 3
+        continue
+    if i == 7
+        break
+    say i
+```
+
 ```se
 repeat count
     ...
