@@ -212,3 +212,5 @@ jobs:
               --notes-file RELEASE_NOTES.md \
               release-assets/*
           fi
+
+# Keep the release workflow aligned with Web namespace validation.

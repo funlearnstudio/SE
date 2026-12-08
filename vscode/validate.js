@@ -106,6 +106,12 @@ for (const name of BUILTIN_MODULES) {
 }
 const grammarNames = modulePattern.match(/\(\?:([^)]*)\)/)[1].split('|').sort();
 assert.deepStrictEqual(grammarNames, runtime, 'TextMate grammar module names differ from runtime.');
+for (const name of ['webui','browser']) {
+  assert(!runtime.includes(name), 'Web namespace must not collide with native modules.');
+  assert(grammar.repository['builtin-modules'].patterns.some(pattern => new RegExp(pattern.match).test(name+'.')), 'Missing Web namespace highlighting: '+name);
+  assert(MODULE_MEMBERS[name]?.length, 'Missing Web namespace completions: '+name);
+  assert.equal(new Set(MODULE_MEMBERS[name].map(member=>member[0])).size,MODULE_MEMBERS[name].length);
+}
 
 const pkg = JSON.parse(read('vscode/package.json'));
 assert.match(pkg.version, /^\d+\.\d+\.\d+$/, 'SE extension version must be semantic versioning');
