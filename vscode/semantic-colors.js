@@ -9,7 +9,7 @@ function mask(line) {
 function indent(line){return (line.match(/^[ \t]*/)||[''])[0].replace(/\t/g,'    ').length;}
 function collectTokens(source, modules={}) {
   const lines=source.split(/\r?\n/).map(mask);
-  const globals=new Map(), imports=new Set(), declarations=new Map(), frames=[], stack=[];
+  const globals=new Map(), imports=new Set(['webui','browser']), declarations=new Map(), frames=[], stack=[];
   function mark(line,start,name,type){declarations.set(line+':'+start,{line,start,length:name.length,type});}
   function def(line,match,name,type,scope) {
     const start=match.index+match[0].lastIndexOf(name);
@@ -65,7 +65,8 @@ function collectTokens(source, modules={}) {
         const member=(modules[owner]||[]).find(m=>m[0]===name);
         if(member)type=member[3]==='property'?'property':'function';
       } else if(!owner){
-        if(coreTypes.has(name))type='type';
+        if(imports.has(name)&&['webui','browser'].includes(name))type='namespace';
+        else if(coreTypes.has(name))type='type';
         else if(!reserved.has(name)){
           for(const frame of [...(frames[i]||[])].reverse()){
             if(frame.symbols.has(name)){type=frame.symbols.get(name);break;}

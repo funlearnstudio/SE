@@ -165,3 +165,27 @@ Filesystem、Native FFI、server listener 與 server-only credential 不會自�
 SE Web 仍是持續演進的 compiler target。`app.ts` 是 TypeScript-compatible companion output，不代表每個 SE type annotation 都會被高精度保留。History API route 的 direct refresh 仍需要 hosting rewrite/fallback；少數進階 Web platform feature 仍可能需要 `native`。
 
 Request、JSON、表單、取消 request 與 navigation 請接著看 [Browser API](browser-api-0.8-zh-TW.md)。
+
+## SE 0.10.3：內建 webui
+
+`webui` 是 Web 編譯器自動提供的前端命名空間，不需 `use`；與後端 `web`、`http_server` 及既有 `gui` 不同。原有 `make`、`html`、`css`、`js`、`page`、`browser` 仍可使用。預設樣式可由後續 CSS 覆寫。
+
+```se
+page "/"
+    webui.heading "Hello SE"
+    webui.card "Welcome" "No imports needed."
+    webui.button "About" "/about"
+
+page "/about"
+    webui.heading "About"
+    webui.link "Home" "/"
+```
+
+Page 中支援 `heading title`、`paragraph text`、`card title text`、`button label route`、`link label route`、`input id placeholder`、`output id text`。在 component 的 `js` / `when` 裡使用 `webui.text`、`webui.get_json`、`webui.go` 等原 Browser API，以及 `webui.await task`。
+
+```bash
+se web check app.se
+se web build app.se dist
+```
+
+瀏覽器 WASM 編譯器只包含 SE Web lexer、parser、HTML/CSS/JS generator，不包含原生執行期、檔案、伺服器或自舉編譯器。

@@ -41,6 +41,8 @@ const SE_COMPLETIONS = [
   ['none', 'value', 'Empty/none literal where accepted.'],
   ...MODULES.map(([name, description]) => [name, 'module', description]),
 
+  ['webui', 'module', 'Built-in SE Web namespace; no use required.'],
+  ['browser', 'module', 'Existing Web browser runtime.'],
   ['html', 'web', 'HTML structure inside an SE Web component.'],
   ['css', 'web', 'CSS styles inside an SE Web component.'],
   ['style', 'web', 'Component styling.'],
@@ -709,7 +711,7 @@ async function compilerDiagnostics(document, generation) {
 
   try {
     if (temporary) await fs.writeFile(checkPath, document.getText(), 'utf8');
-    await execFileAsync(executable, ['check', checkPath], {
+    await execFileAsync(executable, /^\s*(?:page\s+["']|(?:html|css|js|style)\s*$)/m.test(document.getText()) ? ['web','check',checkPath] : ['check',checkPath], {
       cwd,
       windowsHide: true,
       timeout: 15000,

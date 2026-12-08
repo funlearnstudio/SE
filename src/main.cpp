@@ -119,6 +119,7 @@ void print_help(){
     "  se check-all [path]            Check every .se file in a project\n"
     "  se test [path]                 Run *_test.se files recursively\n"
     "  se build file.se               Build a native executable\n"
+    "  se web check file.se           Validate Web source without writing files\n"
     "  se web build file.se [dist]    Compile one SE browser file to HTML/CSS/JS/TS\n"
     "  se bind module.sbind [dir]     Generate C ABI bindings\n"
     "  se new app NAME                Create a normal SE application\n"
@@ -133,7 +134,7 @@ void print_help(){
 
 int doctor_command(){
   std::cout<<"SE doctor\n";
-  std::cout<<"  version: SE 0.10.2\n";
+  std::cout<<"  version: SE 0.10.3\n";
 #ifdef _WIN32
   std::cout<<"  platform: Windows\n";
 #elif __APPLE__
@@ -209,11 +210,12 @@ int test_command(const std::filesystem::path&root){
   return failed?1:0;
 }
 
-int web_build_command(const std::filesystem::path&source_path,const std::filesystem::path&output){
+int web_build_command(const std::filesystem::path&source_path,const std::filesystem::path&output,bool check_only=false){
   auto source=read_file(source_path);
   try{
     s::Lexer lexer(source);s::Parser parser(lexer.scan());auto program=parser.parse();
     auto bundle=s::has_component_web(program)?s::ComponentWebCompiler{}.generate(program):s::WebCompiler{}.generate(program);
+    if(check_only){std::cout<<source_path.string()<<" is valid SE Web.\n";return 0;}
     std::filesystem::create_directories(output);
     write_output_file(output/"index.html",bundle.html);
     write_output_file(output/"style.css",bundle.css);
@@ -446,7 +448,7 @@ int bind_command(const std::filesystem::path&definition,const std::filesystem::p
   }catch(const s::Error&e){std::string source;try{source=read_file(definition);}catch(...){ }std::cerr<<s::format_error(e,source);return 1;}
 }
 void repl(){
-  std::cout<<"SE 0.10.2\nType SE code. Use a blank line to finish a block. Ctrl-D exits.\n";
+  std::cout<<"SE 0.10.3\nType SE code. Use a blank line to finish a block. Ctrl-D exits.\n";
   std::string pending,line; s::Checker checker; s::Interpreter vm(std::cin,std::cout);
   auto execute=[&]{if(pending.empty())return;try{s::Lexer lexer(pending);s::Parser parser(lexer.scan());auto program=parser.parse();checker.check(program);vm.run(program);}catch(const s::Error&e){std::cerr<<s::format_error(e,pending);}catch(const s::RuntimeFailure&e){std::cerr<<e.what()<<'\n';}pending.clear();};
   while(true){std::cout<<(pending.empty()?"> ":". ");if(!std::getline(std::cin,line)){execute();break;}if(line.empty()&&!pending.empty()){execute();continue;}pending+=line+'\n';if(line.find_first_not_of(' ')==0&&line.rfind("if ",0)!=0&&line.rfind("for ",0)!=0&&line.rfind("while ",0)!=0&&line.rfind("repeat ",0)!=0&&line.rfind("make ",0)!=0&&line.rfind("type ",0)!=0&&line.rfind("match ",0)!=0&&line!="try")execute();}
@@ -455,7 +457,7 @@ void repl(){
 int main(int argc,char**argv){
   try{
     if(argc==1){repl();return 0;}
-    if(argc==2&&std::string(argv[1])=="--version"){std::cout<<"SE 0.10.2\n";return 0;}
+    if(argc==2&&std::string(argv[1])=="--version"){std::cout<<"SE 0.10.3\n";return 0;}
     if(argc==2&&(std::string(argv[1])=="help"||std::string(argv[1])=="--help"||std::string(argv[1])=="-h")){print_help();return 0;}
     if(argc==2&&std::string(argv[1])=="doctor")return doctor_command();
     if(argc==2&&std::string(argv[1])=="lsp")return lsp_command();
@@ -468,6 +470,7 @@ int main(int argc,char**argv){
     if(argc==3&&std::string(argv[1])=="debug")return debug_command(argv[2],false);
     if(argc==5&&std::string(argv[1])=="debug"&&std::string(argv[2])=="--break")return debug_command(argv[4],false,std::stoi(argv[3]));
     if(argc==4&&std::string(argv[1])=="new")return new_project(argv[2],argv[3]);
+    if(argc==4&&std::string(argv[1])=="web"&&std::string(argv[2])=="check")return web_build_command(argv[3],{},true);
     if((argc==4||argc==5)&&std::string(argv[1])=="web"&&std::string(argv[2])=="build")return web_build_command(argv[3],argc==5?std::filesystem::path(argv[4]):std::filesystem::path("dist"));
     if(argc>=3&&std::string(argv[1])=="bind"){
       if(argc>4){std::cerr<<"Use: se bind module.sbind [output-directory]\n";return 2;}

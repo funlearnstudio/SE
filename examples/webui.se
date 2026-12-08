@@ -1,0 +1,20 @@
+# Import-free SE Web UI
+make Change
+    html
+        button "Change message"
+    js
+        when click
+            webui.text "#message" "Hello from SE"
+
+page "/"
+    webui.heading "SE Web UI"
+    webui.paragraph "Build a page with no imports."
+    webui.card "One language" "Simple at every level."
+    webui.input "name" "Your name"
+    webui.output "message" "Ready"
+    Change
+    webui.button "About" "/about"
+
+page "/about"
+    webui.heading "About"
+    webui.link "Home" "/"

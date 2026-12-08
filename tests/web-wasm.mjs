@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+const { default: createCompiler } = await import(pathToFileURL(resolve(process.argv[2])).href);
+const compiler = await createCompiler();
+const compile = source => JSON.parse(compiler.ccall('se_web_compile', 'string', ['string'], [source]));
+const result = compile(readFileSync('examples/webui.se', 'utf8'));
+assert.equal(result.error, undefined, result.error);
+assert.match(result.html, /se-ui-card/);
+assert.match(result.css, /se-ui-heading/);
+assert.match(result.js, /const webui = browser/);
+assert.match(result.js, /webui\.text/);
+assert.equal(typeof result.ts, 'string');
+assert.match(compile('page "/"\n    webui.button "Bad" "javascript:alert(1)"').error, /local route/);
+assert.match(compile('page "/"\n    webui.unknown "Bad"').error, /Unknown webui/);
+console.log('Actual C++ SE Web compiler WASM tests passed.');

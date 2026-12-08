@@ -4,6 +4,7 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { fileURLToPath, pathToFileURL } = require('node:url');
 const { parseSeCheckOutput } = require('./diagnostics');
+const { MODULE_MEMBERS } = require('./language-data');
 
 // SE Language Server: dependency-free LSP over stdio, Node.js 20+.
 // Semantic error messages are supplied by the real SE compiler.
@@ -124,7 +125,7 @@ function diagnose(uri){
   const temp=path.join(path.dirname(file),'.se-lsp-'+process.pid+'-'+
     Math.random().toString(16).slice(2)+'.se');
   try{fs.writeFileSync(temp,getText(uri),{flag:'wx'});}catch(_){return;}
-  execFile(process.env.SE_EXE||'se',['check',temp],{timeout:15000,maxBuffer:1048576},(error,out,err)=>{
+  execFile(process.env.SE_EXE||'se',/^\s*(?:page\s+["']|(?:html|css|js|style)\s*$)/m.test(getText(uri))?['web','check',temp]:['check',temp],{timeout:15000,maxBuffer:1048576},(error,out,err)=>{
     try{fs.unlinkSync(temp);}catch(_){}
     if(!documents.has(uri))return;
     const parsed=error?parseSeCheckOutput(err||out):null;
@@ -174,7 +175,12 @@ function handle(msg){
   const uri=p.textDocument&&p.textDocument.uri,text=uri?getText(uri):'';
   const token=uri?selected(text,p.position||{line:0,character:0}):null;
   if(method==='textDocument/completion'){
-    const map=new Map(keywords.map(x=>[x,14]));
+    const prefix=text.split(/\r?\n/)[p.position?.line||0]?.slice(0,p.position?.character||0)||'';
+    const target=prefix.match(/([A-Za-z_]\w*)\.[A-Za-z_0-9]*$/)?.[1];
+    if(target&&MODULE_MEMBERS[target]){
+      respond(id,MODULE_MEMBERS[target].map(([label,signature,description])=>({label,kind:3,detail:target+'.'+signature,documentation:description})));return;
+    }
+    const map=new Map(keywords.map(x=>[x,14]));map.set('webui',9);map.set('browser',9);
     for(const item of allSymbols())map.set(item.name,item.kind===12?3:item.kind===5?7:6);
     respond(id,[...map].map(([label,kind])=>({label,kind})));
   }else if(method==='textDocument/hover'){

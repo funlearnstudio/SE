@@ -124,13 +124,16 @@ std::string render_element(const ast::WebElement& element,const Bindings& bindin
   }
   std::ostringstream out;out<<'<'<<element.tag;
   bool first_is_map=false;
-  if(root)out<<" class=\""<<component_class<<"\" data-se-instance=\""<<instance<<"\"";
+  std::string root_class=component_class;
+  if(root&&!element.values.empty())if(auto attrs=std::dynamic_pointer_cast<ast::Map>(resolve(element.values.front(),bindings)))for(const auto& [key,value]:attrs->items)if(text_value(key,bindings,"HTML attribute name")=="class")root_class+=" "+text_value(value,bindings,"HTML attribute value");
+  if(root)out<<" class=\""<<html_escape(root_class)<<"\" data-se-instance=\""<<instance<<"\"";
   if(!element.values.empty()){
     auto possible_map=std::dynamic_pointer_cast<ast::Map>(resolve(element.values.front(),bindings));
     if(possible_map){
       first_is_map=true;
       for(const auto& [key,value]:possible_map->items){
         auto name=text_value(key,bindings,"HTML attribute name");
+        if(root&&(name=="class"||name=="data-se-instance"))continue;
         auto val=text_value(value,bindings,"HTML attribute value");
         out<<' '<<name<<"=\""<<html_escape(val)<<"\"";
       }
@@ -235,10 +238,17 @@ std::string expression_js(const ast::ExprPtr& raw,const Bindings& bindings){
   if(auto call=std::dynamic_pointer_cast<ast::Call>(e)){
     if(auto member=std::dynamic_pointer_cast<ast::Member>(call->callee)){
       auto base=std::dynamic_pointer_cast<ast::Variable>(member->value);
-      if(base&&base->name=="async"&&member->name=="await"){
+      if(base&&(base->name=="async"||base->name=="webui")&&member->name=="await"){
         if(call->args.size()!=1)throw Error(call->pos,"async.await needs one value in browser code.");
         return "await ("+expression_js(call->args.front(),bindings)+")";
       }
+    }
+    if(auto callee=std::dynamic_pointer_cast<ast::Variable>(call->callee);callee&&call->args.size()==1){
+      const auto value=expression_js(call->args.front(),bindings);
+      if(callee->name=="int"||callee->name=="integer")return "Math.trunc(Number("+value+"))";
+      if(callee->name=="num"||callee->name=="double"||callee->name=="float")return "Number("+value+")";
+      if(callee->name=="text"||callee->name=="string")return "String("+value+")";
+      if(callee->name=="bool"||callee->name=="boolean")return "Boolean("+value+")";
     }
     std::string out=expression_js(call->callee,bindings)+"(";
     for(std::size_t i=0;i<call->args.size();++i){if(i)out+=",";out+=expression_js(call->args[i],bindings);}return out+")";
@@ -337,6 +347,56 @@ std::shared_ptr<ast::Call> component_call(const ast::StmtPtr& statement){
 }
 std::string component_name(const std::shared_ptr<ast::Call>& call){if(!call)return {};auto variable=std::dynamic_pointer_cast<ast::Variable>(call->callee);return variable?variable->name:std::string{};}
 
+// Built-in, import-free page elements. Browser actions use the same namespace
+// inside component events, while existing browser.* remains compatible.
+bool webui_page_call(const std::shared_ptr<ast::Call>& call){
+  if(!call)return false;
+  auto member=std::dynamic_pointer_cast<ast::Member>(call->callee);
+  auto owner=member?std::dynamic_pointer_cast<ast::Variable>(member->value):nullptr;
+  return owner&&owner->name=="webui";
+}
+std::string render_webui(const std::shared_ptr<ast::Call>& call){
+  auto member=std::dynamic_pointer_cast<ast::Member>(call->callee);
+  const auto& name=member->name;
+  auto need=[&](std::size_t n){if(call->args.size()!=n)throw Error(call->pos,"webui."+name+" needs "+std::to_string(n)+" value(s).");};
+  auto arg=[&](std::size_t i){return text_value(call->args.at(i),{},"webui."+name);};
+  auto esc=[&](std::size_t i){return html_escape(arg(i));};
+  if(name=="heading"){need(1);return "<h1 class=\"se-ui-heading\">"+esc(0)+"</h1>";}
+  if(name=="paragraph"){need(1);return "<p class=\"se-ui-paragraph\">"+esc(0)+"</p>";}
+  if(name=="card"){need(2);return "<section class=\"se-ui-card\"><h2>"+esc(0)+"</h2><p>"+esc(1)+"</p></section>";}
+  if(name=="output"){need(2);return "<pre class=\"se-ui-output\" id=\""+esc(0)+"\">"+esc(1)+"</pre>";}
+  if(name=="input"){need(2);return "<input class=\"se-ui-input\" type=\"text\" id=\""+esc(0)+"\" placeholder=\""+esc(1)+"\" aria-label=\""+esc(1)+"\">";}
+  if(name=="link"||name=="button"){
+    need(2);auto route=arg(1);
+    if(route.empty()||route.front()!='/'||route.starts_with("//")||route.find('\\')!=std::string::npos||route.find_first_of("\r\n\t")!=std::string::npos)
+      throw Error(call->pos,"webui."+name+" requires a local route beginning with '/'.");
+    return "<a class=\"se-ui-"+name+"\" href=\""+html_escape(route)+"\">"+esc(0)+"</a>";
+  }
+  throw Error(call->pos,"Unknown webui page element '"+name+"'.","Use heading, paragraph, card, input, output, link or button inside page; use browser actions inside when.");
+}
+std::string webui_base_css(){
+  return R"CSS(/* SE Web defaults: custom component and global CSS follows. */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; padding: clamp(16px, 4vw, 40px); background: #f8fafc; color: #172033; font: 16px/1.6 system-ui, -apple-system, sans-serif; }
+[data-se-page] { max-width: 1100px; margin-inline: auto; }
+h1, h2, h3 { line-height: 1.2; letter-spacing: -0.025em; }
+img { max-width: 100%; height: auto; }
+button, input, select, textarea { font: inherit; }
+button, .se-ui-button { display: inline-flex; align-items: center; justify-content: center; border: 1px solid #2457c5; border-radius: 9px; background: #2457c5; color: white; padding: .65em 1.05em; cursor: pointer; text-decoration: none; }
+button:hover, .se-ui-button:hover { filter: brightness(.94); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+:where(button, a, input, select, textarea):focus-visible { outline: 3px solid #7da9ff; outline-offset: 3px; }
+.se-ui-heading { font-size: clamp(2rem, 5vw, 3rem); margin: 0 0 .65em; }
+.se-ui-paragraph { max-width: 72ch; color: #475569; }
+.se-ui-card { background: white; border: 1px solid #dce3ed; border-radius: 14px; padding: 24px; margin: 16px 0; box-shadow: 0 3px 12px #1720330a; }
+.se-ui-card h2 { margin: 0 0 8px; }
+.se-ui-card p { margin: 0; color: #475569; }
+.se-ui-input { border: 1px solid #bdc8d8; border-radius: 9px; background: white; padding: .65em .85em; max-width: 100%; }
+.se-ui-output { white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid #dce3ed; background: white; border-radius: 9px; padding: 14px; }
+.se-ui-link { color: #2457c5; text-underline-offset: .2em; }
+.se-ui-button, .se-ui-link { margin: 4px 8px 4px 0; }
+)CSS";
+}
 std::string browser_runtime(){
   return R"JS(
 class SEBrowserError extends Error {
@@ -345,7 +405,9 @@ class SEBrowserError extends Error {
 const __seActiveRequests = new Map();
 const __seSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const __seRetryStatuses = new Set([408, 425, 429, 500, 502, 503, 504]);
-const __seNormalizeRoute = route => { const path = new URL(route, location.href).pathname || "/"; return path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path; };
+const __sePreview = location.protocol === "about:";
+const __seRouteBase = __sePreview ? "https://se-preview.invalid/" : location.href;
+const __seNormalizeRoute = route => { const path = new URL(route, __seRouteBase).pathname || "/"; return path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path; };
 function __seShowRoute(route) {
   const normalized = __seNormalizeRoute(route);
   if (!__seRoutes.has(normalized)) return false;
@@ -436,8 +498,8 @@ const browser = Object.freeze({
   cancel: key => { const record = __seActiveRequests.get(String(key)); if (!record) return false; record.cancelled = true; if (record.controller) record.controller.abort(); return true; },
   cancel_all: () => { for (const [key, record] of __seActiveRequests) { record.cancelled = true; if (record.controller) record.controller.abort(); __seActiveRequests.delete(key); } },
   query: (url, values = {}) => { const target = new URL(url, location.href); for (const [key, value] of Object.entries(values)) { if (Array.isArray(value)) value.forEach(item => target.searchParams.append(key, String(item))); else if (value !== null && value !== undefined) target.searchParams.set(key, String(value)); } return target.origin === location.origin ? target.pathname + target.search + target.hash : target.toString(); },
-  go: route => { const target = new URL(route, location.href); if (target.origin !== location.origin || !__seShowRoute(target.pathname)) { location.assign(target.toString()); return; } history.pushState({}, "", target.pathname + target.search + target.hash); },
-  replace: route => { const target = new URL(route, location.href); if (target.origin !== location.origin || !__seShowRoute(target.pathname)) { location.replace(target.toString()); return; } history.replaceState({}, "", target.pathname + target.search + target.hash); },
+  go: route => { if (__sePreview) { __seShowRoute(route); return; } const target = new URL(route, location.href); if (target.origin !== location.origin || !__seShowRoute(target.pathname)) { location.assign(target.toString()); return; } history.pushState({}, "", target.pathname + target.search + target.hash); },
+  replace: route => { if (__sePreview) { __seShowRoute(route); return; } const target = new URL(route, location.href); if (target.origin !== location.origin || !__seShowRoute(target.pathname)) { location.replace(target.toString()); return; } history.replaceState({}, "", target.pathname + target.search + target.hash); },
   back: () => history.back(), forward: () => history.forward(), reload: () => location.reload(), open: (url, target = "_blank") => window.open(url, target, "noopener,noreferrer"),
   text: (selector, value) => { __seElement(selector).textContent = String(value ?? ""); },
   html: (selector, value) => { __seElement(selector).innerHTML = String(value ?? ""); },
@@ -450,17 +512,19 @@ const browser = Object.freeze({
   pretty: value => JSON.stringify(value, null, 2),
   online: () => typeof navigator === "undefined" ? true : navigator.onLine
 });
+const webui = browser;
 window.addEventListener("popstate", () => { __seShowRoute(location.pathname); });
 document.addEventListener("click", event => {
   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   const anchor = event.target.closest ? event.target.closest("a[href]") : null;
   if (!anchor || anchor.target === "_blank" || anchor.hasAttribute("download")) return;
+  if (__sePreview) { const route = anchor.getAttribute("href") || ""; if (route.startsWith("/") && !route.startsWith("//") && __seShowRoute(route)) event.preventDefault(); return; }
   const target = new URL(anchor.href, location.href);
   if (target.origin === location.origin && __seRoutes.has(__seNormalizeRoute(target.pathname))) { event.preventDefault(); browser.go(target.pathname + target.search + target.hash); }
 });
 window.addEventListener("online", () => document.dispatchEvent(new CustomEvent("se:online")));
 window.addEventListener("offline", () => document.dispatchEvent(new CustomEvent("se:offline")));
-__seShowRoute(location.pathname) || __seShowRoute("/");
+__seShowRoute(__sePreview ? "/" : location.pathname) || __seShowRoute("/");
 )JS";
 }
 
@@ -489,6 +553,7 @@ WebBundle ComponentWebCompiler::generate(const ast::Program& program){
   std::size_t instance_number=0;
   std::unordered_set<std::string> emitted_css;
   std::unordered_set<std::string> routes;
+  css<<webui_base_css();
   for(const auto& section:global_css)emit_css_items(css,section->css,"body",{},"body");
   css<<"[data-se-page][hidden] { display: none !important; }\n\n";
 
@@ -503,7 +568,9 @@ WebBundle ComponentWebCompiler::generate(const ast::Program& program){
     routes.insert(normalized);
     body<<"  <main data-se-page=\""<<html_escape(normalized)<<"\" aria-hidden=\"true\" hidden>\n";
     for(const auto& statement:page->body){
-      auto call=component_call(statement);auto name=component_name(call);
+      auto call=component_call(statement);
+      if(webui_page_call(call)){body<<"    "<<render_webui(call)<<"\n";continue;}
+      auto name=component_name(call);
       if(name.empty())throw Error(statement->pos,"A page currently contains component calls.","Define a component with make, then write ComponentName values inside page.");
       auto found=components.find(name);
       if(found==components.end())throw Error(statement->pos,"'"+name+"' is not a Web component.","Give it an html, css/style, or js section inside make.");

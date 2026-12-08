@@ -163,3 +163,27 @@ The earlier `ui.*` authoring path remains available for compatibility. New compo
 SE Web is an evolving compiler target. Generated `app.ts` is a TypeScript-compatible companion output rather than a promise that every SE type annotation is preserved exactly. Hosting configuration is still responsible for History API route fallback. Advanced browser platform features may still require `native` code.
 
 For request handling, JSON/forms, cancellation and navigation, continue with [Browser API](browser-api-0.8.md).
+
+## SE 0.10.3: built-in webui
+
+The Web compiler provides the `webui` namespace without `use`. It is separate from server `web`, `http_server`, and existing `gui`. Existing component syntax and `browser` remain supported. Custom CSS can override the defaults.
+
+```se
+page "/"
+    webui.heading "Hello SE"
+    webui.card "Welcome" "No imports needed."
+    webui.button "About" "/about"
+
+page "/about"
+    webui.heading "About"
+    webui.link "Home" "/"
+```
+
+Page helpers: `heading title`, `paragraph text`, `card title text`, `button label route`, `link label route`, `input id placeholder`, `output id text`. In component events, `webui` exposes the browser API, including `webui.text`, `webui.get_json`, `webui.go` and `webui.await task`.
+
+```bash
+se web check app.se
+se web build app.se dist
+```
+
+The browser WASM compiler includes only the lexer, parser and Web generators, not the native runtime, filesystem, server or selfhost compiler.

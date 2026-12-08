@@ -10,8 +10,8 @@ permissions:
   contents: write
 
 env:
-  VERSION: 0.10.2
-  TAG: v0.10.2
+  VERSION: 0.10.3
+  TAG: v0.10.3
 
 jobs:
   build-packages:
@@ -21,16 +21,16 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            asset: se-0.10.2-linux-x64
+            asset: se-0.10.3-linux-x64
             archive: tar.gz
           - os: macos-15-intel
-            asset: se-0.10.2-macos-x64
+            asset: se-0.10.3-macos-x64
             archive: tar.gz
           - os: macos-15
-            asset: se-0.10.2-macos-arm64
+            asset: se-0.10.3-macos-arm64
             archive: tar.gz
           - os: windows-latest
-            asset: se-0.10.2-windows-x64
+            asset: se-0.10.3-windows-x64
             archive: zip
     runs-on: ${{ matrix.os }}
     steps:
@@ -56,6 +56,8 @@ jobs:
           "$exe" run examples/scientific_preview.se
           "$exe" run examples/native_ai_smoke.se
           "$exe" run examples/native_ai_training.se
+          "$exe" web check examples/webui.se
+          "$exe" web build examples/webui.se webui-smoke
           actual=$("$exe" run examples/loop-control.se | tr -d '\r')
           expected=$(printf '8\n1\n3\n2\n3\n12')
           if [ "$actual" != "$expected" ]; then
@@ -98,6 +100,31 @@ jobs:
           path: package/${{ matrix.asset }}.${{ matrix.archive }}
           if-no-files-found: error
 
+  build-web-wasm:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Install pinned Emscripten SDK
+        shell: bash
+        run: |
+          git clone --depth 1 --branch 3.1.64 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install 3.1.64
+          "$RUNNER_TEMP/emsdk/emsdk" activate 3.1.64
+      - name: Compile and test the real Web compiler as WASM
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          bash tools/build-web-wasm.sh "se-web-compiler-$VERSION.mjs"
+          node tests/web-wasm.mjs "se-web-compiler-$VERSION.mjs"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: se-web-compiler-wasm
+          path: se-web-compiler-*.mjs
+          if-no-files-found: error
+
   package-vscode:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -123,6 +150,9 @@ jobs:
           VERSION="$(node -p 'require("./vscode/package.json").version')"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
+      - name: Validate editor support
+        run: node vscode/validate.js
+
       - name: Package SE VS Code extension
         working-directory: vscode
         run: npx vsce package --out "../se-language-${{ steps.extension-version.outputs.version }}.vsix"
@@ -135,7 +165,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [build-packages, package-vscode]
+    needs: [build-packages, build-web-wasm, package-vscode]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -170,7 +200,7 @@ jobs:
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      - name: Publish SE 0.10.2 release
+      - name: Publish SE 0.10.3 release
         shell: bash
         run: |
           if [ "${{ steps.release.outputs.exists }}" = "true" ]; then
@@ -178,7 +208,7 @@ jobs:
           else
             gh release create "$TAG" \
               --target "${{ github.sha }}" \
-              --title "SE 0.10.2" \
+              --title "SE 0.10.3" \
               --notes-file RELEASE_NOTES.md \
               release-assets/*
           fi

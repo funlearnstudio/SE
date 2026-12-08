@@ -12,3 +12,7 @@ assert(has(5,'add','function'));
 assert(has(7,'sqrt','function'));
 assert(!tokens.some(t=>t.line===6));
 console.log('SE semantic color tests passed');
+
+const webTokens=collectTokens("page \"/\"\n    webui.heading \"SE\"",{webui:[["heading","heading title","Page heading"]]});
+assert(webTokens.some(t=>t.type==="namespace"&&t.line===1));
+assert(webTokens.some(t=>t.type==="function"&&t.line===1));
