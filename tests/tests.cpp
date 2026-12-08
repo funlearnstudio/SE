@@ -24,6 +24,36 @@ template<class F>bool throws_error(F f){try{f();return false;}catch(const s::Err
 template<class F>bool throws_runtime(F f){try{f();return false;}catch(const s::RuntimeFailure&){return true;}}
 
 int main(){
+  {
+    s::Checker checker;auto p=parse("make twice x:Int -> Int\n    give x * 2\nscore = twice 5\nsay score\n");
+    auto entries=checker.inspect(p);bool score=false,fn=false;
+    for(auto& item:entries){
+      if(item.name=="score"&&s::Checker::type_text(item.type)=="Int")score=true;
+      if(item.name=="twice"&&item.type.callable&&s::Checker::type_text(item.type.callable->result)=="Int")fn=true;
+    }
+    EXPECT(score&&fn);
+  }
+  EXPECT(s::similar_names("scroe",{"score","total"})==std::vector<std::string>{"score"});
+  EXPECT(s::similar_names("x",{"y","value"}).empty());
+  EXPECT(s::similar_names("Score",{"score"})==std::vector<std::string>{"score"});
+  {
+    const std::string src="score = 10\nsay scroe\n";
+    try{check(src);EXPECT(false);}catch(const s::Error& e){
+      EXPECT(e.code()=="SE2001");EXPECT(e.suggestion()=="score");
+      const auto plain=s::format_error(e,src,false);
+      EXPECT(plain.find("line 2, column 5 [SE2001]")!=std::string::npos);
+      EXPECT(plain.find("^~~~~")!=std::string::npos);
+      EXPECT(plain.find("Did you mean: 'score'?")!=std::string::npos);
+      EXPECT(plain.find('\033')==std::string::npos);
+      EXPECT(s::format_error(e,src,true).find("\033[1;31m")!=std::string::npos);
+    }
+  }
+  {
+    try{check("name = 1\nname = \"text\"\n");EXPECT(false);}catch(const s::Error& e){EXPECT(e.code()=="SE2101");EXPECT(e.hint().find("compatible")!=std::string::npos);}
+  }
+  {
+    try{check("message = \"Hello\"\nsay message.uppre\n");EXPECT(false);}catch(const s::Error& e){EXPECT(e.code()=="SE2002");EXPECT(e.suggestion()=="upper");}
+  }
   // Loop control: all loop kinds, nested loops, and invalid contexts.
   EXPECT(run("# Loop control regression\ntotal = 0\nfor i in 1..6\n    if i == 2\n        continue\n    if i == 5\n        break\n    total += i\nsay total\nn = 0\nwhile n < 6\n    n += 1\n    if n == 2\n        continue\n    if n == 4\n        break\n    say n\nn = 0\nrepeat 8\n    n += 1\n    if n == 1\n        continue\n    if n == 3\n        break\n    say n\nsay n\ntotal = 0\nrepeat 3\n    for j in 1..5\n        if j == 2\n            continue\n        if j == 4\n            break\n        total += j\nsay total\n")=="8\n1\n3\n2\n3\n12\n");
   EXPECT(throws_error([]{check("break\n");}));

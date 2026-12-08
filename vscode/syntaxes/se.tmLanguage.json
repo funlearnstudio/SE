@@ -135,7 +135,7 @@
     "generic-parameters": {
       "patterns": [
         {
-          "match": "\\b(Int|Num|Text|Bool|Bytes|List|Map|Set|Function|Unknown|Option|Result|Task)(\\[)([A-Z][A-Za-z0-9_]*(?:\\s*,\\s*[A-Z][A-Za-z0-9_]*)*)(\\])",
+          "match": "\\b(Int|Num|Text|Bool|Bytes|List|Map|Set|Function|Unknown|Option|Result|Task|None|Path|File|Duration|Time|Error)(\\[)([A-Z][A-Za-z0-9_]*(?:\\s*,\\s*[A-Z][A-Za-z0-9_]*)*)(\\])",
           "captures": {
             "1": {
               "name": "support.type.se"
@@ -237,7 +237,7 @@
       "patterns": [
         {
           "name": "support.type.se",
-          "match": "\\b(?:Int|Num|Text|Bool|Bytes|List|Map|Set|Function|Unknown|Option|Result|Task)\\b"
+          "match": "\\b(?:Int|Num|Text|Bool|Bytes|List|Map|Set|Function|Unknown|Option|Result|Task|None|Path|File|Duration|Time|Error)\\b"
         }
       ]
     },

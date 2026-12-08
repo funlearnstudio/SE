@@ -14,9 +14,9 @@ const Token& Parser::peek(int o) const {
 }
 bool Parser::check(TokenKind k) const { return peek().kind==k; }
 bool Parser::match(TokenKind k) { if(!check(k)) return false; ++at_; return true; }
-const Token& Parser::take(TokenKind k,const std::string& message) { if(!check(k)) throw Error(peek().pos,message); return tokens_[at_++]; }
+const Token& Parser::take(TokenKind k,const std::string& message) { if(!check(k)) throw Error(peek().pos,message,"Expected "+std::string(token_name(k))+", found "+std::string(token_name(peek().kind))+". Correct the syntax at the highlighted position.","SE1001"); return tokens_[at_++]; }
 bool Parser::identifier(const std::string& name) const { return check(TokenKind::Identifier)&&peek().text==name; }
-void Parser::line_end(){ if(match(TokenKind::Newline)) return; if(check(TokenKind::Dedent)||check(TokenKind::End)) return; throw Error(peek().pos,"I expected the line to end here."); }
+void Parser::line_end(){ if(match(TokenKind::Newline)) return; if(check(TokenKind::Dedent)||check(TokenKind::End)) return; throw Error(peek().pos,"Unexpected token after a complete statement: "+std::string(token_name(peek().kind))+".","Check for extra arguments, unmatched delimiters, or start the next statement on a new line.","SE1003"); }
 
 ast::Program Parser::parse(){ ast::Program p; while(!check(TokenKind::End)){ if(match(TokenKind::Newline)) continue; p.statements.push_back(statement()); } return p; }
 
@@ -481,7 +481,7 @@ ast::ExprPtr Parser::prefix(){
     while(match(TokenKind::Newline)||match(TokenKind::Indent)||match(TokenKind::Dedent)){}
     take(TokenKind::RightBracket,"Close this list with ']'."); return std::make_shared<ast::List>(t.pos,std::move(items));
   }
-  throw Error(t.pos,"I expected a value here.");
+  throw Error(t.pos,"I expected a value here, but found "+std::string(token_name(t.kind))+".","Supply a number, Text, variable, function call or another valid expression.","SE1002");
 }
 
 ast::ExprPtr Parser::postfix(ast::ExprPtr value){

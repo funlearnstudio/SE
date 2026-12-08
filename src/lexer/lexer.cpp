@@ -37,7 +37,7 @@ std::vector<Token> Lexer::scan() {
       }
       if (p < source_.size() && source_[p] != '\n' && source_[p] != '#') {
         if (spaces % 4 != 0)
-          throw Error({line, 1}, "Indentation must use groups of 4 spaces.", "Add or remove spaces so this line lines up with its block.");
+          throw Error({line, 1}, "Indentation must use groups of 4 spaces.", "Add or remove spaces so this line lines up with its block.","SE1004");
         if (spaces > indents.back()) {
           indents.push_back(spaces); add(TokenKind::Indent, "", 1);
         } else {
@@ -86,12 +86,12 @@ std::vector<Token> Lexer::scan() {
     if (c == '"') {
       ++i; std::string value;
       while (i<source_.size() && source_[i]!='"') {
-        if (source_[i]=='\n') throw Error({line,col},"This text is missing its closing quote.");
+        if (source_[i]=='\n') throw Error({line,col},"This text is missing its closing quote.","Add a closing double quote before the end of the line.","SE1005");
         if (source_[i]=='\\' && i+1<source_.size()) { char e=source_[++i]; value += e=='n'?'\n':e=='t'?'\t':e; }
         else value += source_[i];
         ++i;
       }
-      if (i>=source_.size()) throw Error({line,col},"This text is missing its closing quote.");
+      if (i>=source_.size()) throw Error({line,col},"This text is missing its closing quote.","Add a closing double quote before the end of the line.","SE1005");
       ++i; add(TokenKind::String,value,col); continue;
     }
     auto two = i+1<source_.size()?source_.substr(i,2):"";

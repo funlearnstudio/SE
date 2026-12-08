@@ -149,3 +149,14 @@ execFileSync(process.execPath,[path.join(root,'vscode/lsp-test.js')],{timeout:15
 execFileSync(process.execPath,[path.join(root,'vscode/semantic-colors-test.js')],{timeout:15000,stdio:'pipe'});
 
 console.log(`VS Code extension validation passed: ${BUILTIN_MODULES.length} built-in module names synchronized with runtime.`);
+
+const {referenceMarkdown,functionMarkdown}=require('./keyword-help');
+const {parseSymbols,symbolAt,resolvedFunction}=require('./compiler-symbols');
+assert(referenceMarkdown('make',true).includes('宣告函式'));
+assert(referenceMarkdown('make').includes('make add'));
+const fn={name:'add',params:[{name:'a'},{name:'b'}]};
+const symbols=parseSymbols('3\t5\tadd\tFunction\tInt\tInt\tInt\n4\t1\tscore\tInt\n');
+assert(functionMarkdown(resolvedFunction(fn,symbolAt(symbols,2,4,'add'))).includes('make add a:Int b:Int -> Int'));
+assert.equal(symbolAt(symbols,3,0,'score').type,'Int');
+const modern=parseSeCheckOutput('\x1b[31mError on line 2, column 5 [SE2001]\x1b[0m\n\nUnknown name \'scroe\'.\n\n2 | say scroe\n  |     ^~~~~\n\nDid you mean: \'score\'?\n\nTry: Check the spelling.');
+assert.equal(modern.column,4);assert.equal(modern.length,5);assert.equal(modern.code,'SE2001');assert.equal(modern.suggestion,'score');

@@ -3,6 +3,7 @@
 #include "s/compiler.hpp"
 #include "s/component_web.hpp"
 #include "s/error.hpp"
+#include "s/keyword_help.hpp"
 #include "s/interpreter.hpp"
 #include "s/lexer.hpp"
 #include "s/modules.hpp"
@@ -109,6 +110,7 @@ void print_help(){
     "  se crun|cbuild|ccheck file.se  Use the C++ implementation\n"
     "  se run file.se                 Run an SE program\n"
     "  se check file.se               Parse and type-check one file\n"
+    "  se symbols file.se             Emit compiler-resolved symbol types (TSV)\n"
     "  se fmt file.se                 Normalize valid SE indentation and trailing spaces\n"
     "  se fmt --check file.se         Check SE formatting without modifying files\n"
     "  se pkg init|add|list|remove|verify  Manage project-local SE packages\n"
@@ -125,6 +127,7 @@ void print_help(){
     "  se new app NAME                Create a normal SE application\n"
     "  se new web NAME                Create an SE web/API + HTML/CSS/JS/TS project\n"
     "  se doctor                      Show local toolchain diagnostics\n"
+    "  se explain KEYWORD             Explain native SE syntax and examples\n"
     "  se help                        Show this help\n"
     "  se --version                   Show the SE version\n\n"
     "Built-in modules include core platform modules plus statistics, regex/re, decimal, csv, datetime, hash/hashlib, base64, uuid, iter/itertools, args/argparse, logging, file/archive/process/socket, threading/queue, sqlite, functools, operator, copy, enum and typing.\n"
@@ -134,7 +137,7 @@ void print_help(){
 
 int doctor_command(){
   std::cout<<"SE doctor\n";
-  std::cout<<"  version: SE 0.10.3\n";
+  std::cout<<"  version: SE 0.10.4\n";
 #ifdef _WIN32
   std::cout<<"  platform: Windows\n";
 #elif __APPLE__
@@ -448,7 +451,7 @@ int bind_command(const std::filesystem::path&definition,const std::filesystem::p
   }catch(const s::Error&e){std::string source;try{source=read_file(definition);}catch(...){ }std::cerr<<s::format_error(e,source);return 1;}
 }
 void repl(){
-  std::cout<<"SE 0.10.3\nType SE code. Use a blank line to finish a block. Ctrl-D exits.\n";
+  std::cout<<"SE 0.10.4\nType SE code. Use a blank line to finish a block. Ctrl-D exits.\n";
   std::string pending,line; s::Checker checker; s::Interpreter vm(std::cin,std::cout);
   auto execute=[&]{if(pending.empty())return;try{s::Lexer lexer(pending);s::Parser parser(lexer.scan());auto program=parser.parse();checker.check(program);vm.run(program);}catch(const s::Error&e){std::cerr<<s::format_error(e,pending);}catch(const s::RuntimeFailure&e){std::cerr<<e.what()<<'\n';}pending.clear();};
   while(true){std::cout<<(pending.empty()?"> ":". ");if(!std::getline(std::cin,line)){execute();break;}if(line.empty()&&!pending.empty()){execute();continue;}pending+=line+'\n';if(line.find_first_not_of(' ')==0&&line.rfind("if ",0)!=0&&line.rfind("for ",0)!=0&&line.rfind("while ",0)!=0&&line.rfind("repeat ",0)!=0&&line.rfind("make ",0)!=0&&line.rfind("type ",0)!=0&&line.rfind("match ",0)!=0&&line!="try")execute();}
@@ -456,8 +459,24 @@ void repl(){
 }
 int main(int argc,char**argv){
   try{
+    if(argc==3&&std::string(argv[1])=="symbols"){
+      const auto source=read_file(argv[2]);
+      try{
+        s::ModuleLoader loader;auto p=loader.load(argv[2]);s::Checker checker;
+        for(const auto& item:checker.inspect(p)){
+          std::cout<<item.pos.line<<'\t'<<item.pos.column<<'\t'<<item.name<<'\t'<<s::Checker::type_text(item.type);
+          if(item.type.callable){
+            std::cout<<'\t'<<s::Checker::type_text(item.type.callable->result);
+            for(const auto& param:item.type.callable->params)std::cout<<'\t'<<s::Checker::type_text(param);
+          }
+          std::cout<<'\n';
+        }
+        return 0;
+      }catch(const s::Error& e){std::cerr<<s::format_error(e,source);return 1;}
+    }
+    if(argc==3&&std::string(argv[1])=="explain"){if(s::explain_keyword(argv[2],std::cout))return 0;std::cerr<<"Unknown reference topic: "<<argv[2]<<"\nTry: se explain make\n";return 1;}
     if(argc==1){repl();return 0;}
-    if(argc==2&&std::string(argv[1])=="--version"){std::cout<<"SE 0.10.3\n";return 0;}
+    if(argc==2&&std::string(argv[1])=="--version"){std::cout<<"SE 0.10.4\n";return 0;}
     if(argc==2&&(std::string(argv[1])=="help"||std::string(argv[1])=="--help"||std::string(argv[1])=="-h")){print_help();return 0;}
     if(argc==2&&std::string(argv[1])=="doctor")return doctor_command();
     if(argc==2&&std::string(argv[1])=="lsp")return lsp_command();

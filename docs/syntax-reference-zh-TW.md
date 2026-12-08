@@ -168,3 +168,7 @@ add 2 3
 ```
 
 遇到 grouping 歧義時再使用括號明確分組。
+
+## SE 0.10.4 開發者體驗
+
+`se explain make` 顯示 SE 原生語法及使用範例；`se symbols file.se` 輸出編譯器解析的名稱、位置與型別，供編輯器顯示原生函式簽名、參數及回傳型別。錯誤會標出行、欄、錯誤代碼、名稱範圍及修正建議。`SE_COLOR=always` 強制色彩，`SE_COLOR=never` 或 `NO_COLOR` 關閉色彩。

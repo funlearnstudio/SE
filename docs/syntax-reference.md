@@ -168,3 +168,7 @@ add 2 3
 ```
 
 Use parentheses when grouping is needed to remove ambiguity.
+
+## SE 0.10.4 developer experience
+
+`se explain make` shows native SE syntax and examples. `se symbols file.se` exports compiler-resolved symbol locations and types. Diagnostics include error codes, source ranges and spelling suggestions. Use `SE_COLOR=always`, `SE_COLOR=never` or `NO_COLOR` to control terminal colors.

@@ -4,6 +4,10 @@ const path = require('path');
 const { execFile } = require('child_process');
 const { BUILTIN_MODULES, MODULES, MODULE_DESCRIPTIONS, MODULE_MEMBERS } = require('./language-data');
 const { parseSeCheckOutput } = require('./diagnostics');
+const { REFERENCE,referenceMarkdown,functionMarkdown,moduleMarkdown } = require('./keyword-help');
+const {parseSymbols,symbolAt,resolvedFunction}=require('./compiler-symbols');
+const compilerCache=new Map();
+const zhHelp=()=>vscode.env.language.toLowerCase().startsWith('zh');
 
 let seTerminal;
 let diagnosticCollection;
@@ -46,6 +50,7 @@ const SE_COMPLETIONS = [
   ['html', 'web', 'HTML structure inside an SE Web component.'],
   ['css', 'web', 'CSS styles inside an SE Web component.'],
   ['style', 'web', 'Component styling.'],
+  ['js', 'web', 'Browser behavior.'],
   ['page', 'web', 'Define a web page.'],
   ['when', 'web', 'Handle an event.'],
   ['native', 'web', 'Embed native browser content in SE Web.']
@@ -165,7 +170,7 @@ function parseFunctionHeader(code) {
   if (!match) return null;
   const name = match[1];
   const tail = match[2].trim();
-  const returnSplit = tail.split(/\s+->\s+/);
+  const returnSplit = tail.split(/\s*->\s*/);
   const paramText = returnSplit[0] || '';
   const returnType = returnSplit.length > 1 ? returnSplit[1].trim() : undefined;
   const params = paramText
@@ -310,7 +315,7 @@ function moduleMemberItems(moduleName) {
       name,
       completionKind(kind),
       `${moduleName}.${signature}`,
-      description,
+      moduleMarkdown(moduleName,[name,signature,description,kind],zhHelp()),
       `0-${name}`
     );
     item.insertText = name;
@@ -394,12 +399,13 @@ function createCompletionProvider() {
 
       const items = [];
 
-      for (const [word, type, description] of SE_COMPLETIONS) {
+      const documented=[...SE_COMPLETIONS,...Object.keys(REFERENCE).filter(word=>!SE_COMPLETIONS.some(item=>item[0]===word)).map(word=>[word,/^[A-Z]/.test(word)?'type':'function',REFERENCE[word].en])];
+      for (const [word, type, description] of documented) {
         items.push(makeCompletion(
           word,
           completionKind(type),
-          `SE ${type}`,
-          description,
+          REFERENCE[word]?.syntax || `SE ${type}`,
+          referenceMarkdown(word,zhHelp()) || description,
           `0-${word}`
         ));
       }
@@ -445,60 +451,76 @@ function wordAt(document, position) {
   return { word: document.getText(range), range };
 }
 
+function visibleParameter(document, position, word) {
+  let boundary=indentOf(document.lineAt(position.line).text);
+  for(let i=position.line;i>=0;i--){
+    const code=stripComment(document.lineAt(i).text);
+    if(!code.trim())continue;
+    const depth=indentOf(code);
+    if(i!==position.line&&depth>=boundary)continue;
+    const fn=parseFunctionHeader(code);
+    if(fn)return fn.params.find(p=>p.name===word);
+    boundary=Math.min(boundary,depth);
+    if(boundary===0&&i!==position.line)break;
+  }
+  return null;
+}
 function createHoverProvider() {
   return {
-    provideHover(document, position) {
-      const found = wordAt(document, position);
-      if (!found) return null;
-      const model = analyzeDocument(document);
-      const { word, range } = found;
-
-      const fn = model.functions.get(word);
-      if (fn) {
-        return new vscode.Hover(new vscode.MarkdownString(`**SE function**\n\n\`${fn.signature}\``), range);
+    async provideHover(document, position) {
+      const found=wordAt(document,position);
+      if(!found)return null;
+      const {word,range}=found;
+      const model=analyzeDocument(document);
+      const zh=zhHelp();
+      const line=document.lineAt(position.line).text;
+      const before=line.slice(0,range.start.character);
+      const moduleName=before.match(/([A-Za-z_]\w*)\.$/)?.[1];
+      const hover=markdown=>new vscode.Hover(new vscode.MarkdownString(markdown),range);
+      const codeHover=(kind,signature,details)=>{
+        const md=new vscode.MarkdownString();
+        md.appendCodeblock('('+kind+') '+signature,'se');
+        if(details)md.appendMarkdown('\n\n'+details);
+        return new vscode.Hover(md,range);
+      };
+      if(!moduleName){
+        const reference=referenceMarkdown(word,zh);
+        if(reference)return hover(reference);
       }
-
-      const type = model.types.get(word);
-      if (type) {
-        const lines = [`**SE type ${word}**`];
-        if (type.fields.size) lines.push('', `Fields: ${[...type.fields.keys()].map((x) => `\`${x}\``).join(', ')}`);
-        if (type.methods.size) lines.push('', `Methods: ${[...type.methods.keys()].map((x) => `\`${x}\``).join(', ')}`);
-        return new vscode.Hover(new vscode.MarkdownString(lines.join('\n')), range);
-      }
-
-      const variable = model.variables.get(word);
-      if (variable) {
-        const text = variable.type ? `**SE variable**\n\n\`${word}: ${variable.type}\`` : `**SE variable**\n\n\`${word}\``;
-        return new vscode.Hover(new vscode.MarkdownString(text), range);
-      }
-
-      const beforeWord = document.lineAt(position.line).text.slice(0, range.start.character);
-      const moduleMatch = beforeWord.match(/([A-Za-z_][A-Za-z0-9_]*)\.$/);
-      if (moduleMatch) {
-        const moduleName = moduleMatch[1];
-        const member = (MODULE_MEMBERS[moduleName] || []).find(([name]) => name === word);
-        if (member) {
-          const [, signature, description] = member;
-          return new vscode.Hover(
-            new vscode.MarkdownString(`**${moduleName}.${signature}**\n\n${description}`),
-            range
-          );
+      const version=document.version;
+      const entryList=await loadCompilerSymbols(document);
+      if(document.version!==version)return null;
+      const entry=symbolAt(entryList,position.line,range.start.character,word);
+      if(moduleName){
+        const member=MODULE_MEMBERS[moduleName]?.find(m=>m[0]===word);
+        if(member){
+          const md=moduleMarkdown(moduleName,member,zh);
+          if(entry?.result){
+            const types=entry.params.map(t=>t==='value'?'Unknown':t);
+            const rawNames=member[1].split(/\s+/).slice(1);
+            const args=types.map((t,i)=>(/^[A-Za-z_]\w*$/.test(rawNames[i]||'')?rawNames[i]:'arg'+(i+1))+':'+t).join(' ');
+            return codeHover('function',moduleName+'.'+word+(args?' '+args:'')+' -> '+(entry.result==='value'?'Unknown':entry.result),md);
+          }
+          return hover(md);
         }
       }
-
-      if (MODULE_DESCRIPTIONS[word]) {
-        return new vscode.Hover(
-          new vscode.MarkdownString(`**SE module ${word}**\n\n${MODULE_DESCRIPTIONS[word]}\n\nUse: \`use ${word}\``),
-          range
-        );
+      const fn=model.functions.get(word);
+      if(fn&&(!entry||entry.type==='Function'))return hover(functionMarkdown(resolvedFunction(fn,entry),zh));
+      const param=visibleParameter(document,position,word);
+      const type=model.types.get(word);
+      if(type&&(!entry||entry.type===word))return codeHover('type','type '+word,[...type.fields.keys()].map(x=>'- '+x).join('\n'));
+      if(entry&&entry.type!=='Function'&&entry.type!=='Module'){
+        const resolved=entry.type==='value'?'Unknown':entry.type;
+        const initializer=line.match(/^\s*([A-Za-z_]\w*)\s*=\s*(-?\d+(?:\.\d+)?|true|false|"(?:\\.|[^"\\])*")\s*(?:#.*)?$/);
+        const literal=initializer&&initializer[1]===word?(zh?'初始值：':'Initializer: ')+initializer[2]:'';
+        return codeHover(param?'parameter':'variable',word+': '+resolved,[zh?'由 SE 編譯器解析的型別。':'Type resolved by the SE compiler.',literal].filter(Boolean).join('\n\n'));
       }
-
-      const builtin = SE_COMPLETIONS.find(([name]) => name === word);
-      if (builtin) {
-        return new vscode.Hover(new vscode.MarkdownString(`**SE ${builtin[1]}**\n\n${builtin[2]}`), range);
-      }
-
-      return null;
+      if(param)return codeHover('parameter',word+': '+(param.type||'Unknown'),zh?'函式參數（宣告資訊）。':'Function parameter (declaration information).');
+      const variable=model.variables.get(word);
+      if(variable&&variable.line===position.line)return codeHover('variable',word+': '+(variable.type||'Unknown'),zh?'編輯器暫時推斷；尚未經編譯器驗證。':'Editor estimate; not yet verified by the compiler.');
+      if(MODULE_DESCRIPTIONS[word])return codeHover('module','use '+word,MODULE_DESCRIPTIONS[word]);
+      const builtin=SE_COMPLETIONS.find(([name])=>name===word);
+      return builtin?codeHover(builtin[1],word,builtin[2]):null;
     }
   };
 }
@@ -606,7 +628,7 @@ function memberSignatureHelp(line) {
 
 function createSignatureHelpProvider() {
   return {
-    provideSignatureHelp(document, position) {
+    async provideSignatureHelp(document, position) {
       const line = document.lineAt(position.line).text.slice(0, position.character);
       const moduleHelp = memberSignatureHelp(line);
       if (moduleHelp) return moduleHelp;
@@ -628,8 +650,11 @@ function createSignatureHelpProvider() {
       const activeParameter = Math.max(0, Math.min(best.fn.params.length - 1, args.length ? args.length - 1 : 0));
 
       const help = new vscode.SignatureHelp();
-      const sig = new vscode.SignatureInformation(best.fn.signature, 'SE low-punctuation function call');
-      sig.parameters = best.fn.params.map((param) => new vscode.ParameterInformation(
+      const entries=await loadCompilerSymbols(document);
+      const actual=resolvedFunction(best.fn,symbolAt(entries,position.line,best.index,best.name));
+      const signature='make '+actual.name+actual.params.map(p=>' '+p.name+':'+(p.type||'Unknown')).join('')+' -> '+(actual.returnType||'Unknown');
+      const sig = new vscode.SignatureInformation(signature, new vscode.MarkdownString(functionMarkdown(actual,zhHelp())));
+      sig.parameters = actual.params.map((param) => new vscode.ParameterInformation(
         param.type ? `${param.name}:${param.type}` : param.name
       ));
       help.signatures = [sig];
@@ -684,11 +709,28 @@ function execFileAsync(executable, args, options) {
   });
 }
 
+async function loadCompilerSymbols(document) {
+  if(document.uri.scheme!=='file'||/^\s*(?:page\s+["']|(?:html|css|js|style)\s*$)/m.test(document.getText()))return [];
+  const key=document.uri.toString(),version=document.version,source=document.getText();
+  const cached=compilerCache.get(key);
+  if(cached?.version===version)return cached.promise;
+  const promise=(async()=>{
+    const original=document.uri.fsPath,temporary=document.isDirty;
+    const temp=temporary?path.join(path.dirname(original),'.se-hover-'+process.pid+'-'+Math.random().toString(16).slice(2)+'.se'):original;
+    let created=false;
+    try{
+      if(temporary){await fs.writeFile(temp,source,{encoding:'utf8',flag:'wx'});created=true;}
+      const result=await execFileAsync(vscode.workspace.getConfiguration('se').get('executablePath','se'),['symbols',temp],{cwd:path.dirname(original),timeout:8000,maxBuffer:2*1024*1024,windowsHide:true});
+      return parseSymbols(result.stdout);
+    }catch(_){return [];}finally{if(created)await fs.unlink(temp).catch(()=>{});}
+  })();
+  compilerCache.set(key,{version,promise});return promise;
+}
 function diagnosticRange(document, parsed) {
   const line = Math.max(0, Math.min(parsed.line, Math.max(0, document.lineCount - 1)));
   const text = document.lineAt(line).text;
   const start = Math.max(0, Math.min(parsed.column, text.length));
-  const end = Math.min(text.length, Math.max(start + 1, start));
+  const end = Math.min(text.length, start + Math.max(1,parsed.length || 1));
   return new vscode.Range(line, start, line, end);
 }
 
@@ -744,7 +786,8 @@ async function compilerDiagnostics(document, generation) {
       vscode.DiagnosticSeverity.Error
     );
     diagnostic.source = 'SE';
-    diagnostic.code = 'se-check';
+    diagnostic.code = parsed.code || 'se-check';
+    if(parsed.suggestion)diagnostic.message += "\nDid you mean: '"+parsed.suggestion+"'?";
     if (parsed.hint) {
       diagnostic.message += `\nHint: ${parsed.hint}`;
     }
@@ -756,6 +799,21 @@ async function compilerDiagnostics(document, generation) {
   }
 }
 
+function createDiagnosticFixes(){
+  return {provideCodeActions(document,range,context){
+    const fixes=[];
+    for(const d of context.diagnostics){
+      if(d.source!=='SE'||!['SE2001','SE2002'].includes(d.code))continue;
+      const suggestion=d.message.match(/Did you mean: '([A-Za-z_]\w*)'\?/)?.[1];
+      const old=document.getText(d.range);
+      if(!suggestion||!/^[A-Za-z_]\w*$/.test(old)||!d.message.includes("'"+old+"'"))continue;
+      const fix=new vscode.CodeAction('Replace '+old+' with '+suggestion,vscode.CodeActionKind.QuickFix);
+      fix.edit=new vscode.WorkspaceEdit();fix.edit.replace(document.uri,d.range,suggestion);
+      fix.diagnostics=[d];fix.isPreferred=true;fixes.push(fix);
+    }
+    return fixes;
+  }};
+}
 function scheduleDiagnostics(document, immediate = false) {
   if (!document || document.languageId !== 'se' || document.uri.scheme !== 'file') return;
   const key = document.uri.toString();
@@ -818,6 +876,7 @@ function activate(context) {
     diagnosticCollection,
     vscode.languages.registerCompletionItemProvider(selector, createCompletionProvider(), '.'),
     vscode.languages.registerHoverProvider(selector, createHoverProvider()),
+    vscode.languages.registerCodeActionsProvider(selector,createDiagnosticFixes(),{providedCodeActionKinds:[vscode.CodeActionKind.QuickFix]}),
     vscode.languages.registerDefinitionProvider(selector, createDefinitionProvider()),
     vscode.languages.registerDocumentSymbolProvider(selector, createDocumentSymbolProvider()),
     vscode.languages.registerSignatureHelpProvider(selector, createSignatureHelpProvider(), ' '),
@@ -838,10 +897,11 @@ function activate(context) {
       if (timer) clearTimeout(timer);
       diagnosticTimers.delete(key);
       diagnosticGenerations.delete(key);
+      compilerCache.delete(key);
       diagnosticCollection.delete(document.uri);
     }),
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration('se.executablePath')) executableWarningShown = false;
+      if (event.affectsConfiguration('se.executablePath')) {executableWarningShown = false;compilerCache.clear();}
       if (event.affectsConfiguration('se.diagnostics')) {
         for (const document of vscode.workspace.textDocuments) scheduleDiagnostics(document, true);
       }

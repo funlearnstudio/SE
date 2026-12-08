@@ -5,6 +5,7 @@ const { execFile } = require('node:child_process');
 const { fileURLToPath, pathToFileURL } = require('node:url');
 const { parseSeCheckOutput } = require('./diagnostics');
 const { MODULE_MEMBERS } = require('./language-data');
+const {REFERENCE,referenceMarkdown,moduleMarkdown}=require('./keyword-help');
 
 // SE Language Server: dependency-free LSP over stdio, Node.js 20+.
 // Semantic error messages are supplied by the real SE compiler.
@@ -132,8 +133,8 @@ function diagnose(uri){
     if(error&&!parsed)return;
     const diagnostics=parsed?[{severity:1,source:'SE',
       range:{start:{line:parsed.line,character:parsed.column},
-        end:{line:parsed.line,character:parsed.column+1}},
-      message:parsed.message+(parsed.hint?'\nHint: '+parsed.hint:'')}]:[];
+        end:{line:parsed.line,character:parsed.column+Math.max(1,parsed.length||1)}},code:parsed.code||'se-check',
+      message:parsed.message+(parsed.suggestion?"\nDid you mean: '"+parsed.suggestion+"'?":'')+(parsed.hint?'\nHint: '+parsed.hint:'')}]:[];
     send({method:'textDocument/publishDiagnostics',params:{uri,diagnostics}});
   });
 }
@@ -182,8 +183,12 @@ function handle(msg){
     }
     const map=new Map(keywords.map(x=>[x,14]));map.set('webui',9);map.set('browser',9);
     for(const item of allSymbols())map.set(item.name,item.kind===12?3:item.kind===5?7:6);
-    respond(id,[...map].map(([label,kind])=>({label,kind})));
+    for(const name of Object.keys(REFERENCE))if(!map.has(name))map.set(name,/^[A-Z]/.test(name)?7:14);
+    respond(id,[...map].map(([label,kind])=>({label,kind,...(REFERENCE[label]?{detail:REFERENCE[label].syntax,documentation:{kind:'markdown',value:referenceMarkdown(label)}}:{})})));
   }else if(method==='textDocument/hover'){
+    const owner=token&&text.slice(0,token.a).match(/([A-Za-z_]\w*)\.$/)?.[1];const member=owner&&MODULE_MEMBERS[owner]?.find(m=>m[0]===token.name);
+    if(member){respond(id,{contents:{kind:'markdown',value:moduleMarkdown(owner,member)}});return;}
+    const ref=token&&referenceMarkdown(token.name);if(ref){respond(id,{contents:{kind:'markdown',value:ref}});return;}
     const def=token&&allSymbols().find(x=>x.name===token.name);
     respond(id,def?{contents:{kind:'markdown',value:'SE '+(def.kind===12?'function':def.kind===5?'type':'variable')+' '+token.name}}:null);
   }else if(method==='textDocument/definition'){

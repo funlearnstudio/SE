@@ -2,7 +2,7 @@
   "name": "se-language",
   "displayName": "SE Language",
   "description": "Official SE language support with Python-style highlighting, semantic colors, IntelliSense, live diagnostics, module explorer, and project tools",
-  "version": "0.11.2",
+  "version": "0.11.3",
   "publisher": "funlearnstudio",
   "license": "MIT",
   "icon": "icons/se.png",

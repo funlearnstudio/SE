@@ -1,7 +1,7 @@
 // Lightweight, conservative editor analysis; not a substitute for the SE parser.
 const tokenTypes=['namespace','type','class','typeParameter','function','method','parameter','variable','property'];
 const reserved=new Set('say ask read set bytes make give if else repeat for while break continue in use type match case try fail await wait and or not true false none html css js style page when native int integer num double float text string bool boolean char'.split(' '));
-const coreTypes=new Set('Int Num Text Bool Bytes List Map Set Function Unknown Option Result Task'.split(' '));
+const coreTypes=new Set('Int Num Text Bool Bytes List Map Set Function Unknown Option Result Task None Path File Duration Time Error'.split(' '));
 const id=/[A-Za-z_][A-Za-z0-9_]*/g;
 function mask(line) {
   return line.replace(/"(?:\\.|[^"\\])*"?|#.*$/g,s=>' '.repeat(s.length));
@@ -42,7 +42,7 @@ function collectTokens(source, modules={}) {
       }
       stack.push(frame);continue;
     }
-    if((m=line.match(/^\s*(?:read\s+|for\s+)?([A-Za-z_][A-Za-z0-9_]*)(?=\s*(?:=(?!=)|:\s*[A-Z]|\bin\b))/))){
+    if((m=line.match(/^\s*(?:read\s+|for\s+)?([A-Za-z_][A-Za-z0-9_]*)(?=\s*(?:\[[^\n]*\]\s*(?::\s*[A-Z]\w*)?\s*=\s*\[\s*\]|=(?!=)|:\s*[A-Z]|\bin\b))/))){
       const name=m[1];
       if(!reserved.has(name)&&!coreTypes.has(name)){
         const scope=current()?.symbols||globals;

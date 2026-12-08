@@ -53,8 +53,13 @@ public:
   void check(const ast::Program&);
   static bool compatible(const TypeInfo&,const TypeInfo&);
   static std::string type_text(const TypeInfo&);
+  struct SymbolInfo { SourcePos pos; std::string name; TypeInfo type; };
+  const std::vector<SymbolInfo>& inspect(const ast::Program&);
 private:
   using Scope=std::unordered_map<std::string,TypeInfo>;
+  bool inspecting_=false, record_symbols_=false;
+  std::vector<SymbolInfo> symbols_;
+  void record(SourcePos p,const std::string& name,const TypeInfo& t){if(record_symbols_)symbols_.push_back({p,name,t});}
   std::vector<Scope> scopes_{{}};
   std::unordered_map<std::string,Scope> module_exports_;
   std::unordered_map<std::string,std::unordered_map<std::string,std::shared_ptr<FunctionSig>>> module_callables_;

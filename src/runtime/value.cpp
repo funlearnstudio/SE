@@ -59,8 +59,13 @@ Value Environment::get(const std::string&n,SourcePos p) const {
   if(auto i=values_.find(n);i!=values_.end())return i->second;
   if((n=="self"||n=="this")&&self_)return self_;
   if(self_){if(auto i=self_->fields.find(n);i!=self_->fields.end())return i->second;}
-  if(parent_)return parent_->get(n,p);
-  throw Error(p,"I don't know what \""+n+"\" is.","Create it first with "+n+" = value.");
+  if(parent_&&parent_->has(n))return parent_->get(n,p);
+  std::vector<std::string> names;
+  for(auto env=this;env;env=env->parent_.get()){
+    for(const auto& entry:env->values_)names.push_back(entry.first);
+    if(env->self_)for(const auto& entry:env->self_->fields)names.push_back(entry.first);
+  }
+  throw unknown_name(p,n,names);
 }
 void Environment::define(const std::string&n,Value v){values_[n]=std::move(v);}
 void Environment::set(const std::string&n,Value v){
