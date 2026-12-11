@@ -1103,7 +1103,7 @@ make _emit_type encoded:Text -> Text
             values.add ("se_any_cast<" + (try _ctype parameter[1]) + ">(args[" + string(index) + "])")
             index += 1
         if supported
-            invoke = "this->" + (_cpp_binding method[1]) + "(" + (text.join values ", ") + ")"
+            invoke = "this->" + (_cpp_identifier method[1]) + "(" + (text.join values ", ") + ")"
             output = output + "        if(name == " + (json.stringify method[1]) + ") { if(args.size() != " + string(parameters.len) + ") throw std::runtime_error(\"Wrong dynamic method arity.\"); return se_box_call([&]()->decltype(auto){return " + invoke + ";}); }\n"
     output = output + "        throw std::runtime_error(\"Unknown or unspecialized dynamic method.\");\n    }\n"
     cpp_type = _cpp_binding node[1]
