@@ -248,3 +248,17 @@ and 0.10.4 compiler-resolved editor integration still require separate
 compatibility work. Unknown identifiers and functions now provide a bounded,
 unique edit-distance suggestion from visible symbols, with SE2001 and a fallback
 hint. This is not full production diagnostic or IntelliSense parity. This change does not establish full 0.10.4 parity.
+
+### Scientific runtime port
+
+The independent backend now includes a snapshot of the 213 production
+scientific operation registrations (numeric, autograd, device, ml, tensor,
+data, clock, algorithm, stats and ai). The adapter translates SEAny values,
+including shared native handles, without calling the production interpreter.
+The GPU backend is copied from the same production revision; it does not
+emulate devices. Scientific signatures and generated C++ share this inventory.
+The smoke and gradient-training fixtures are copied from production examples.
+This is a source port, not a successful execution or bootstrap claim. The
+scientific runtime adapter and the strict independent bootstrap still need
+compilation and differential verification; hardware execution requires a
+supported device. Legacy collection and time functions remain separate.

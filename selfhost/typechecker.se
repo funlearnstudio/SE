@@ -7,6 +7,7 @@ use symbol_table
 use collections
 use ast_codec
 use type_model
+use science_api
 
 make _node encoded:Text -> List[Text]
     give unpack_node encoded
@@ -239,6 +240,9 @@ make _infer encoded:Text symbols:List[List[Text]] -> Text
         if member == "help"
             give "Text"
         if owner[0] == "Atom" and owner[1] == "Identifier"
+            signature = science_signature owner[2] member
+            if signature.len == 1
+                give signature[0]
             if owner[0] == "Atom" and owner[1] == "Identifier" and owner[2] == "uuid" and member == "v4"
                 give "Text"
             if owner[2] == "dynamic" and member in ["type_of", "is"]
@@ -415,6 +419,24 @@ make _infer encoded:Text symbols:List[List[Text]] -> Text
             owner_type = try _infer callee[1] symbols
             if owner_type == "Module"
                 owner = _node callee[1]
+                if owner[0] == "Atom"
+                    signature = science_signature owner[2] callee[2]
+                    if signature.len > 0
+                        if args.len != signature.len - 1
+                            fail "Wrong arity for " + owner[2] + "." + callee[2] + ": expected " + string(signature.len - 1)
+                        pos = 0
+                        while pos < args.len
+                            actual = try _infer args[pos] symbols
+                            expected = signature[pos + 1]
+                            if not (actual in ["Any", "Unknown"] or expected == "Any")
+                                parts = decompose_type actual
+                                if expected == "List" or expected == "Map"
+                                    if parts[0] != expected
+                                        fail "Scientific argument expects " + expected + ", got " + actual
+                                else if not _compatible expected actual
+                                    fail "Scientific argument expects " + expected + ", got " + actual
+                            pos += 1
+                        give signature[0]
                 if owner[0] == "Atom" and owner[2] == "collections"
                     method = callee[2]
                     if method == "contains"

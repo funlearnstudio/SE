@@ -1146,6 +1146,7 @@ template<class T,class F,class... Rest> auto se_function_pipe(T value,F first,Re
 #include "se_net_runtime.hpp"
 #include "se_web_runtime.hpp"
 #include "se_model_runtime.hpp"
+#include "se_science_runtime.hpp"
 #include "se_json_value_runtime.hpp"
 #include "se_format_runtime.hpp"
 #include "se_tooling_runtime.hpp"

@@ -1,0 +1,442 @@
+# Generated from the SE 0.10.4 production scientific operation table.
+# Return [result, argument types...] or [] for legacy/non-scientific operations.
+make science_signature module:Text method:Text -> List[Text]
+    if module == "time"
+        module = "clock"
+    if module == "autograd"
+        if method == "linear"
+            give ["Any","Any","Any","Any"]
+        if method == "conv2d"
+            give ["Any","Any","Any","Any","Int","Int"]
+        if method == "max_pool2d"
+            give ["Any","Any","Int","Int"]
+        if method == "avg_pool2d"
+            give ["Any","Any","Int","Int"]
+        if method == "rnn_sequence"
+            give ["Any","Any","Any","Any","Any","Any"]
+        if method == "lstm_sequence"
+            give ["Any","Any","Any","Any","Any","Any","Any"]
+        if method == "attention"
+            give ["Any","Any","Any","Any","Int","Bool"]
+        if method == "transformer_encoder"
+            give ["Any","Any","Any","Any","Any","Any","Any","Any","Any","Any","Int","Num"]
+        if method == "mse"
+            give ["Any","Any","Any"]
+        if method == "cross_entropy"
+            give ["Any","Any","Int"]
+        if method == "tensor_reshape"
+            give ["Any","Any","List"]
+        if method == "tensor_row"
+            give ["Any","Any","Int"]
+        if method == "tensor_step"
+            give ["Any","Any","Num"]
+        if method == "tensor_detach"
+            give ["Any","Any"]
+        if method == "tensor"
+            give ["Any","List","List"]
+        if method == "tensor_shape"
+            give ["Any","Any"]
+        if method == "tensor_values"
+            give ["Any","Any"]
+        if method == "tensor_grad"
+            give ["Any","Any"]
+        if method == "tensor_sum"
+            give ["Any","Any"]
+        if method == "tensor_mean"
+            give ["Any","Any"]
+        if method == "tensor_matmul"
+            give ["Any","Any","Any"]
+        if method == "tensor_add"
+            give ["Any","Any","Any"]
+        if method == "tensor_subtract"
+            give ["Any","Any","Any"]
+        if method == "tensor_multiply"
+            give ["Any","Any","Any"]
+        if method == "tensor_divide"
+            give ["Any","Any","Any"]
+        if method == "tensor_relu"
+            give ["Any","Any"]
+        if method == "tensor_tanh"
+            give ["Any","Any"]
+        if method == "tensor_sigmoid"
+            give ["Any","Any"]
+        if method == "tensor_exp"
+            give ["Any","Any"]
+        if method == "variable"
+            give ["Any","Num"]
+        if method == "value"
+            give ["Num","Any"]
+        if method == "grad"
+            give ["Num","Any"]
+        if method == "backward"
+            give ["None","Any"]
+        if method == "detach"
+            give ["Any","Any"]
+        if method == "add"
+            give ["Any","Any","Any"]
+        if method == "subtract"
+            give ["Any","Any","Any"]
+        if method == "multiply"
+            give ["Any","Any","Any"]
+        if method == "divide"
+            give ["Any","Any","Any"]
+        if method == "exp"
+            give ["Any","Any"]
+        if method == "log"
+            give ["Any","Any"]
+        if method == "tanh"
+            give ["Any","Any"]
+        if method == "relu"
+            give ["Any","Any"]
+        if method == "sin"
+            give ["Any","Any"]
+        if method == "cos"
+            give ["Any","Any"]
+        if method == "square"
+            give ["Any","Any"]
+        if method == "pow"
+            give ["Any","Any","Num"]
+    if module == "device"
+        if method == "write"
+            give ["None","Any","List"]
+        if method == "zero"
+            give ["None","Any"]
+        if method == "available"
+            give ["Bool","Text"]
+        if method == "open"
+            give ["Any","Text"]
+        if method == "name"
+            give ["Text","Any"]
+        if method == "allocate"
+            give ["Any","Any","Int"]
+        if method == "upload"
+            give ["Any","Any","List"]
+        if method == "download"
+            give ["Any","Any"]
+        if method == "size"
+            give ["Int","Any"]
+        if method == "free"
+            give ["None","Any"]
+        if method == "matmul"
+            give ["Any","Any","Any","Int","Int","Int"]
+    if module == "numeric"
+        if method == "abs"
+            give ["Any","List"]
+        if method == "square"
+            give ["Any","List"]
+        if method == "sqrt"
+            give ["Any","List"]
+        if method == "cbrt"
+            give ["Any","List"]
+        if method == "exp"
+            give ["Any","List"]
+        if method == "expm1"
+            give ["Any","List"]
+        if method == "log"
+            give ["Any","List"]
+        if method == "log1p"
+            give ["Any","List"]
+        if method == "log2"
+            give ["Any","List"]
+        if method == "log10"
+            give ["Any","List"]
+        if method == "sin"
+            give ["Any","List"]
+        if method == "cos"
+            give ["Any","List"]
+        if method == "tan"
+            give ["Any","List"]
+        if method == "asin"
+            give ["Any","List"]
+        if method == "acos"
+            give ["Any","List"]
+        if method == "atan"
+            give ["Any","List"]
+        if method == "sinh"
+            give ["Any","List"]
+        if method == "cosh"
+            give ["Any","List"]
+        if method == "tanh"
+            give ["Any","List"]
+        if method == "floor"
+            give ["Any","List"]
+        if method == "ceil"
+            give ["Any","List"]
+        if method == "round"
+            give ["Any","List"]
+        if method == "trunc"
+            give ["Any","List"]
+        if method == "reciprocal"
+            give ["Any","List"]
+        if method == "sign"
+            give ["Any","List"]
+        if method == "degrees"
+            give ["Any","List"]
+        if method == "radians"
+            give ["Any","List"]
+        if method == "add"
+            give ["Any","List","List"]
+        if method == "subtract"
+            give ["Any","List","List"]
+        if method == "multiply"
+            give ["Any","List","List"]
+        if method == "divide"
+            give ["Any","List","List"]
+        if method == "power"
+            give ["Any","List","List"]
+        if method == "minimum"
+            give ["Any","List","List"]
+        if method == "maximum"
+            give ["Any","List","List"]
+        if method == "hypot"
+            give ["Any","List","List"]
+        if method == "sum"
+            give ["Num","List"]
+        if method == "prod"
+            give ["Num","List"]
+        if method == "cumsum"
+            give ["Any","List"]
+        if method == "cumprod"
+            give ["Any","List"]
+        if method == "dot"
+            give ["Num","List","List"]
+        if method == "outer"
+            give ["Any","List","List"]
+        if method == "sort"
+            give ["Any","List"]
+        if method == "argsort"
+            give ["Any","List"]
+        if method == "unique"
+            give ["Any","List"]
+        if method == "linspace"
+            give ["Any","Num","Num","Int"]
+        if method == "arange"
+            give ["Any","Num","Num","Num"]
+        if method == "clip"
+            give ["Any","List","Num","Num"]
+        if method == "norm"
+            give ["Num","List"]
+        if method == "trapz"
+            give ["Num","List","List"]
+        if method == "interp"
+            give ["Num","List","List","Num"]
+        if method == "diff"
+            give ["Any","List"]
+    if module == "ml"
+        if method == "kmeans"
+            give ["Any","List","Int","Int","Int"]
+        if method == "confusion_matrix"
+            give ["Any","List","List","Int"]
+        if method == "knn_classify"
+            give ["Int","List","List","List","Int"]
+        if method == "knn_regression"
+            give ["Num","List","List","List","Int"]
+        if method == "accuracy"
+            give ["Num","List","List"]
+        if method == "linear_regression"
+            give ["Any","List","List"]
+        if method == "predict"
+            give ["Num","Map","Num"]
+        if method == "predict_many"
+            give ["Any","Map","List"]
+        if method == "correlation"
+            give ["Num","List","List"]
+        if method == "covariance"
+            give ["Num","List","List"]
+        if method == "r2"
+            give ["Num","List","List"]
+        if method == "mae"
+            give ["Num","List","List"]
+        if method == "rmse"
+            give ["Num","List","List"]
+    if module == "tensor"
+        if method == "to"
+            give ["Any","Map","Any"]
+        if method == "from_device"
+            give ["Any","Any"]
+        if method == "gpu_matmul"
+            give ["Any","Any","Any"]
+        if method == "gpu_shape"
+            give ["Any","Any"]
+        if method == "gpu_free"
+            give ["None","Any"]
+        if method == "scale"
+            give ["Any","Map","Num"]
+        if method == "mean"
+            give ["Num","Map"]
+        if method == "transpose"
+            give ["Any","Map"]
+        if method == "randn"
+            give ["Any","List","Int"]
+        if method == "zeros"
+            give ["Any","List"]
+        if method == "ones"
+            give ["Any","List"]
+        if method == "make"
+            give ["Any","List","List"]
+        if method == "tensor_shape"
+            give ["Any","Map"]
+        if method == "flatten"
+            give ["Any","Map"]
+        if method == "reshape"
+            give ["Any","Map","List"]
+        if method == "tensor_add"
+            give ["Any","Map","Map"]
+        if method == "multiply"
+            give ["Any","Map","Map"]
+        if method == "sum"
+            give ["Num","Map"]
+        if method == "tensor_matmul"
+            give ["Any","Map","Map"]
+    if module == "data"
+        if method == "unique"
+            give ["Any","List"]
+        if method == "counts"
+            give ["Any","List"]
+        if method == "concat"
+            give ["Any","List","List"]
+        if method == "chunk"
+            give ["Any","List","Int"]
+    if module == "clock"
+        if method == "nanos"
+            give ["Int"]
+        if method == "micros"
+            give ["Int"]
+        if method == "millis"
+            give ["Int"]
+        if method == "seconds"
+            give ["Num"]
+    if module == "algorithm"
+        if method == "sort"
+            give ["Any","List"]
+        if method == "lower_bound"
+            give ["Int","List","Num"]
+        if method == "prefix_sum"
+            give ["Any","List"]
+        if method == "argmax"
+            give ["Int","List"]
+        if method == "argmin"
+            give ["Int","List"]
+        if method == "gcd"
+            give ["Int","Int","Int"]
+    if module == "stats"
+        if method == "quantile"
+            give ["Num","List","Num"]
+        if method == "zscore"
+            give ["Any","List"]
+        if method == "mean"
+            give ["Num","List"]
+        if method == "median"
+            give ["Num","List"]
+        if method == "variance"
+            give ["Num","List"]
+        if method == "stddev"
+            give ["Num","List"]
+        if method == "normalize"
+            give ["Any","List"]
+    if module == "ai"
+        if method == "conv2d_nchw"
+            give ["Any","Map","Map","List","Int","Int"]
+        if method == "conv2d_nchw_backward"
+            give ["Any","Map","Map","Map","Int","Int"]
+        if method == "multihead_attention"
+            give ["Any","List","List","List","Int","Bool"]
+        if method == "transformer_encoder"
+            give ["Any","List","List","List","List","List","List","List","List","List","Int","Num"]
+        if method == "lstm_sequence"
+            give ["Any","List","List","List","List","List","List"]
+        if method == "embedding_lookup"
+            give ["Any","List","List"]
+        if method == "one_hot"
+            give ["Any","List","Int"]
+        if method == "binary_cross_entropy_logits"
+            give ["Num","List","List"]
+        if method == "bce_backward"
+            give ["Any","List","List"]
+        if method == "clip_grad_norm"
+            give ["Any","List","Num"]
+        if method == "momentum"
+            give ["Any","List","List","List","Num","Num"]
+        if method == "rmsprop"
+            give ["Any","List","List","List","Num","Num","Num"]
+        if method == "cosine_similarity"
+            give ["Num","List","List"]
+        if method == "elu"
+            give ["Any","List"]
+        if method == "silu"
+            give ["Any","List"]
+        if method == "hard_sigmoid"
+            give ["Any","List"]
+        if method == "hard_tanh"
+            give ["Any","List"]
+        if method == "log_sigmoid"
+            give ["Any","List"]
+        if method == "rnn_step"
+            give ["Any","List","List","List","List","List"]
+        if method == "rnn_sequence"
+            give ["Any","List","List","List","List","List"]
+        if method == "lstm_step"
+            give ["Any","List","List","List","List","List","List"]
+        if method == "attention"
+            give ["Any","List","List","List","Bool"]
+        if method == "positional_encoding"
+            give ["Any","Int","Int"]
+        if method == "max_pool2d_backward"
+            give ["Any","List","List","Int","Int"]
+        if method == "avg_pool2d_backward"
+            give ["Any","List","List","Int","Int"]
+        if method == "conv2d_backward"
+            give ["Any","List","List","List","Int","Int"]
+        if method == "cross_entropy_backward"
+            give ["Any","List","Int"]
+        if method == "leaky_relu"
+            give ["Any","List","Num"]
+        if method == "gelu"
+            give ["Any","List"]
+        if method == "softplus"
+            give ["Any","List"]
+        if method == "layer_norm"
+            give ["Any","List","Num"]
+        if method == "dropout"
+            give ["Any","List","Num","Int"]
+        if method == "relu_backward"
+            give ["Any","List","List"]
+        if method == "tanh_backward"
+            give ["Any","List","List"]
+        if method == "sigmoid_backward"
+            give ["Any","List","List"]
+        if method == "mse_backward"
+            give ["Any","List","List"]
+        if method == "adam"
+            give ["Any","List","List","List","List","Int","Num","Num","Num","Num"]
+        if method == "conv2d"
+            give ["Any","List","List","Int","Int"]
+        if method == "max_pool2d"
+            give ["Any","List","Int","Int"]
+        if method == "avg_pool2d"
+            give ["Any","List","Int","Int"]
+        if method == "relu_list"
+            give ["Any","List"]
+        if method == "tanh_list"
+            give ["Any","List"]
+        if method == "sigmoid_list"
+            give ["Any","List"]
+        if method == "cross_entropy"
+            give ["Num","List","Int"]
+        if method == "sgd"
+            give ["Any","List","List","Num"]
+        if method == "dense_backward"
+            give ["Any","List","List","List"]
+        if method == "relu"
+            give ["Num","Num"]
+        if method == "sigmoid"
+            give ["Num","Num"]
+        if method == "tanh"
+            give ["Num","Num"]
+        if method == "softmax"
+            give ["Any","List"]
+        if method == "mse"
+            give ["Num","List","List"]
+        if method == "dense"
+            give ["Any","List","List","List"]
+    give []

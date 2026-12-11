@@ -6,6 +6,7 @@ use ast_codec
 use type_model
 use typechecker
 use symbol_table
+use science_api
 
 make _node encoded:Text -> List[Text]
     give unpack_node encoded
@@ -267,6 +268,13 @@ make _emit_call encoded:Text -> Text
         method = target[2]
         if owner[0] == "Atom" and owner[1] == "Identifier"
             module = owner[2]
+            signature = science_signature module method
+            if signature.len > 0
+                cpp_type = try _ctype signature[0]
+                arguments = (json.stringify module) + ", " + (json.stringify method)
+                if generated != ""
+                    arguments = arguments + ", " + generated
+                give try _apply_or_direct ("se_science_call<" + cpp_type + ">") arguments node[2]
             if module == "http_server" or module == "router" or module == "web"
                 if method in ["get", "post", "put", "patch", "delete"]
                     if args.len != 2
@@ -909,6 +917,10 @@ make _emit_expr encoded:Text -> Text
             module = owner[2]
             if member == "help"
                 give "se_module_help(" + (json.stringify module) + ")"
+            signature = science_signature module member
+            if signature.len == 1
+                cpp_type = try _ctype signature[0]
+                give "se_science_call<" + cpp_type + ">(" + (json.stringify module) + ", " + (json.stringify member) + ")"
             if module == "math"
                 if member == "pi"
                     give "std::numbers::pi_v<double>"
