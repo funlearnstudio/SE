@@ -173,6 +173,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="se-selfhost-") as folder:
         tmp = Path(folder)
         prepare_runtime_header(tmp)
+        verify_positive("language_native_ai_training_0104.se", "", tmp)
         verify_positive("language_object_aliases.se", "", tmp)
         verify_positive("language_collection_aliases.se", "", tmp)
         verify_positive("language_series.se", "", tmp)
@@ -221,7 +222,6 @@ def main() -> None:
         verify_positive("language_numeric_0104.se", "", tmp)
         verify_positive("language_sized_read_0104.se", "3 4 5 6 true hello\n", tmp)
         verify_positive("language_native_ai_smoke_0104.se", "", tmp)
-        verify_positive("language_native_ai_training_0104.se", "", tmp)
         verify_positive("language_loop_control.se", "", tmp)
         verify_positive("language_none_returns.se", "", tmp)
         verify_positive("language_deep_expression.se", "", tmp)
