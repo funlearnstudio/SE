@@ -40,6 +40,17 @@ with tempfile.TemporaryDirectory(prefix='se-web-') as folder:
             assert a == b, (case, name, 'browser assets differ')
         run(['node', '--check', actual / 'app.js'])
         print('PASS Web assets and JS syntax:', case, flush=True)
+    # Exercise loop control in emitted JavaScript, without assuming byte-for-byte
+    # formatting parity between backends.
+    src = tmp / 'loop-control.se'
+    src.write_text('make Button\n    html\n        button "ok"\n    js\n        when click\n            for i in 1..5\n                if i == 2\n                    continue\n                if i == 4\n                    break\n                say i\npage "/"\n    Button\n')
+    out = tmp / 'loop-control-output'
+    env = dict(os.environ, SE_SELFHOST_SOURCE=str(src),
+               SE_SELFHOST_OUTPUT=str(out), SE_SELFHOST_TARGET='web')
+    run([NATIVE] if NATIVE else [SE, 'run', 'selfhost/compiler.se'], env)
+    js = (out / 'app.js').read_text()
+    assert 'break;' in js and 'continue;' in js, 'Missing loop-control lowering'
+    run(['node', '--check', out / 'app.js'])
     for source, message in [
         ('make Button text\n    html\n        button text\npage "/"\n    Button "a" "b"\n', 'Wrong arity'),
         ('make Button\n    html\n        button "ok"\npage "/"\n    Button\npage "/"\n    Button\n', 'Duplicate page route'),

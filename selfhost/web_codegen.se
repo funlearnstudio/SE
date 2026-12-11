@@ -99,7 +99,9 @@ make _web_events encoded:Text bindings:Map[Text,Text] names:List[Text] depth:Int
     for item in body
         node = _web_node item
         kind = node[0]
-        if kind == "say"
+        if kind == "break" or kind == "continue"
+            output = output + pad + kind + ";\n"
+        else if kind == "say"
             output = output + pad + "console.log(" + (try _web_expr node[2] bindings) + ");\n"
         else if kind == "give"
             output = output + pad + "return " + (try _web_expr node[2] bindings) + ";\n"

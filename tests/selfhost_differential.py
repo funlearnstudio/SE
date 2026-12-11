@@ -184,6 +184,7 @@ def main() -> None:
         verify_positive("language_numeric_recovery.se", "", tmp, expected_output="Division by zero.\nDivision by zero.\nrepeat count cannot be negative.\n")
         verify_positive("language_remainder.se", "", tmp)
         verify_positive("language_repeat_count.se", "", tmp)
+        verify_positive("language_loop_control.se", "", tmp)
         verify_positive("language_none_returns.se", "", tmp)
         verify_positive("language_deep_expression.se", "", tmp)
         verify_positive("language_core.se", "", tmp)
@@ -237,6 +238,10 @@ def main() -> None:
         # Exercise the actual generated C++ against a fixed output oracle.
         verify_positive("language_zero_arg_functions.se", "", tmp, expected_output="42\n43\nready\ntrue\n84\n")
         for case, message in (
+            ("negative_break_outside.se", "break may only occur inside a loop"),
+            ("negative_continue_outside.se", "continue may only occur inside a loop"),
+            ("negative_break_nested_function.se", "break may only occur inside a loop"),
+            ("negative_continue_nested_function.se", "continue may only occur inside a loop"),
             ("negative_unknown_annotation.se", "Unknown type annotation"),
             ("negative_private_import.se", "Undefined function"),
             ("negative_duplicate_export.se", "provided by more than one module"),

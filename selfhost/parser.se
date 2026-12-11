@@ -1,7 +1,7 @@
 # SE self-hosting compiler parser (recursive descent + Pratt precedence).
 # AST is JSON Text nodes inside List[Text] to respect homogeneous SE Lists.
 # Expr: Atom / Unary / Binary / List / Index / Member / Call / Ask / Try.
-# Stmt: Assign / ExprStmt / say / give / If / while / repeat / For / Make / Use / fail.
+# Stmt: Assign / ExprStmt / say / give / If / while / repeat / For / break / continue / Make / Use / fail.
 use lexer
 use json
 use text
@@ -257,6 +257,21 @@ make _body tokens:List[List[Text]] state:List[Int] -> List[Text]
     try _expect tokens state "Indent"
     give try _block tokens state true
 
+# Track lexical loop depth separately from the token cursor. Function and
+# browser event bodies must never inherit a surrounding loop's jump targets.
+make _loop_body tokens:List[List[Text]] state:List[Int] -> List[Text]
+    state[1] += 1
+    body = try _body tokens state
+    state[1] -= 1
+    give body
+
+make _isolated_body tokens:List[List[Text]] state:List[Int] -> List[Text]
+    saved_depth = state[1]
+    state[1] = 0
+    body = try _body tokens state
+    state[1] = saved_depth
+    give body
+
 # Parse a complete elif chain recursively so each branch has one AST shape.
 make _elif_chain tokens:List[List[Text]] state:List[Int] -> Text
     try _expect tokens state "elif"
@@ -343,7 +358,7 @@ make _web_section tokens:List[List[Text]] state:List[Int] section:Text -> Text
                 event = _advance tokens state
                 if not (event[0] in ["Identifier", "String"])
                     fail "Expected an event name after when."
-                body = try _body tokens state
+                body = try _isolated_body tokens state
                 items.add (json.stringify (["WebEvent", event[1], try pack_block body, ""]))
             else if word[1] == "native"
                 expression = try _expression tokens state 1
@@ -372,6 +387,12 @@ make _statement tokens:List[List[Text]] state:List[Int] -> Text
                 route = try _expression tokens state 1
                 body = try _body tokens state
                 give json.stringify (["Page", route, try pack_block body, ""])
+    if kind == "break" or kind == "continue"
+        token = _advance tokens state
+        if state[1] == 0
+            fail kind + " may only occur inside a loop at " + token[2] + ":" + token[3]
+        try _expect tokens state "Newline"
+        give json.stringify ([kind, "", "", ""])
     if kind == "say" or kind == "give" or kind == "fail"
         _advance tokens state
         expr = try _expression tokens state 1
@@ -499,7 +520,7 @@ make _statement tokens:List[List[Text]] state:List[Int] -> Text
     if kind == "while" or kind == "repeat"
         _advance tokens state
         condition = try _expression tokens state 1
-        body = try _body tokens state
+        body = try _loop_body tokens state
         give json.stringify ([kind, condition, try pack_block body, ""])
     if kind == "for"
         _advance tokens state
@@ -512,7 +533,7 @@ make _statement tokens:List[List[Text]] state:List[Int] -> Text
             second_name = token[1]
         try _expect tokens state "in"
         iterable = try _expression tokens state 1
-        body = try _body tokens state
+        body = try _loop_body tokens state
         if second_name != ""
             give json.stringify (["ForPairs", name[1], second_name, iterable, try pack_block body])
         give json.stringify (["For", name[1], iterable, try pack_block body])
@@ -549,7 +570,7 @@ make _statement tokens:List[List[Text]] state:List[Int] -> Text
         if _kind tokens state == "->"
             _advance tokens state
             return_type = try _type_ref tokens state
-        body = try _body tokens state
+        body = try _isolated_body tokens state
         give json.stringify (["Make", name[1], json.stringify params, try pack_block body, return_type, json.stringify generics])
     if kind == "ask"
         next_token = tokens[state[0] + 1]
@@ -629,7 +650,7 @@ make _statement tokens:List[List[Text]] state:List[Int] -> Text
     give json.stringify (["ExprStmt", "", expr, ""])
 
 make parse_tokens tokens:List[List[Text]] -> List[Text]
-    state = [0]
+    state = [0, 0]
     give try _block tokens state false
 
 make parse source:Text -> List[Text]

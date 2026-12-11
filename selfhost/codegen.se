@@ -1128,6 +1128,8 @@ make _emit_stmt encoded:Text level:Int names:List[Text] -> Text
     node = _node encoded
     kind = node[0]
     pad = _indent level
+    if kind == "break" or kind == "continue"
+        give pad + kind + ";\n"
     if kind == "Assign"
         name = node[1]
         expr = try _emit_expr node[2]

@@ -845,6 +845,9 @@ make _check_statement encoded:Text symbols:List[List[Text]] return_type:Text -> 
             field = _node item
             try assign_symbol symbols field[0] field[1]
         give "OK"
+    # The parser validates lexical loop context, including function boundaries.
+    if kind == "break" or kind == "continue"
+        give "OK"
     if kind == "ExprStmt"
         try _infer node[2] symbols
         give "OK"
