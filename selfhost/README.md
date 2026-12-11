@@ -241,6 +241,8 @@ The production CLI remains the reference implementation. This branch ports the
 checker, C++ backend and Web emitter. Loop jumps are restricted to the nearest
 lexical loop and may not cross function or browser-event boundaries. New native
 and Web regression cases are included; the tests must pass before re-enabling
-the suspended CLI backend. The 0.10.1 scientific/AI/GPU runtime, 0.10.3 Web UI
-and WASM, and 0.10.4 compiler-resolved editor diagnostics still require separate
+the suspended CLI backend. The 0.10.3 page-level webui elements, default CSS, browser runtime alias and
+selected browser conversion/await lowerings are also ported, with asset parity
+and invalid-route tests. The 0.10.1 scientific/AI/GPU runtime, WebAssembly build,
+and 0.10.4 compiler-resolved editor diagnostics still require separate
 compatibility work. This change does not establish full 0.10.4 parity.

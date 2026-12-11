@@ -85,10 +85,20 @@ make _web_expr encoded:Text bindings:Map[Text,Text] -> Text
             values.add (try _web_expr argument bindings)
         if callee[0] == "Member"
             owner = _web_node callee[1]
-            if owner[0] == "Atom" and owner[2] == "async" and callee[2] == "await"
+            if owner[0] == "Atom" and owner[2] in ["async", "webui"] and callee[2] == "await"
                 if values.len != 1
                     fail "async.await needs one value in browser code."
                 give "await (" + values[0] + ")"
+        if callee[0] == "Atom" and callee[1] == "Identifier" and values.len == 1
+            name = callee[2]
+            if name in ["int", "integer"]
+                give "Math.trunc(Number(" + values[0] + "))"
+            if name in ["num", "double", "float"]
+                give "Number(" + values[0] + ")"
+            if name in ["text", "string"]
+                give "String(" + values[0] + ")"
+            if name in ["bool", "boolean"]
+                give "Boolean(" + values[0] + ")"
         give (try _web_expr node[1] bindings) + "(" + (text.join values ",") + ")"
     fail "Unsupported Web expression: " + kind
 
@@ -225,6 +235,34 @@ make _web_css encoded:Text selector:Text root:Text bindings:Map[Text,Text] -> Te
         give selector + " {\n" + declarations + "}\n\n" + nested
     give nested
 
+# Page-level webui components mirror the production HTML and local-route checks.
+make _webui_element name:Text arguments:List[Text] -> Text
+    if not (name in ["heading", "paragraph", "card", "output", "input", "link", "button"])
+        fail "Unknown webui page element: " + name
+    expected = 2
+    if name == "heading" or name == "paragraph"
+        expected = 1
+    if arguments.len != expected
+        fail "webui." + name + " needs " + string expected + " value(s)."
+    empty = map []
+    first = _web_escape (try _web_text arguments[0] empty)
+    if name == "heading"
+        give "<h1 class=\"se-ui-heading\">" + first + "</h1>"
+    if name == "paragraph"
+        give "<p class=\"se-ui-paragraph\">" + first + "</p>"
+    raw_second = try _web_text arguments[1] empty
+    second = _web_escape raw_second
+    if name == "card"
+        give "<section class=\"se-ui-card\"><h2>" + first + "</h2><p>" + second + "</p></section>"
+    if name == "output"
+        give "<pre class=\"se-ui-output\" id=\"" + first + "\">" + second + "</pre>"
+    if name == "input"
+        give "<input class=\"se-ui-input\" type=\"text\" id=\"" + first + "\" placeholder=\"" + second + "\" aria-label=\"" + second + "\">"
+    cr = char 13
+    if not (text.starts raw_second "/") or text.starts raw_second "//" or text.contains raw_second "\\" or text.contains raw_second cr or text.contains raw_second "\n" or text.contains raw_second "\t"
+        fail "webui." + name + " requires a local route beginning with '/'."
+    give "<a class=\"se-ui-" + name + "\" href=\"" + second + "\">" + first + "</a>"
+
 make has_web ast:List[Text] -> Bool
     for encoded in ast
         node = _web_node encoded
@@ -242,7 +280,7 @@ make emit_web ast:List[Text] -> List[Text]
     components = map []
     pages = []
     empty = map []
-    css = ""
+    css = "/* SE Web defaults: custom component and global CSS follows. */\n*, *::before, *::after { box-sizing: border-box; }\nbody { margin: 0; padding: clamp(16px, 4vw, 40px); background: #f8fafc; color: #172033; font: 16px/1.6 system-ui, -apple-system, sans-serif; }\n[data-se-page] { max-width: 1100px; margin-inline: auto; }\nh1, h2, h3 { line-height: 1.2; letter-spacing: -0.025em; }\nimg { max-width: 100%; height: auto; }\nbutton, input, select, textarea { font: inherit; }\nbutton, .se-ui-button { display: inline-flex; align-items: center; justify-content: center; border: 1px solid #2457c5; border-radius: 9px; background: #2457c5; color: white; padding: .65em 1.05em; cursor: pointer; text-decoration: none; }\nbutton:hover, .se-ui-button:hover { filter: brightness(.94); }\nbutton:disabled { opacity: .5; cursor: not-allowed; }\n:where(button, a, input, select, textarea):focus-visible { outline: 3px solid #7da9ff; outline-offset: 3px; }\n.se-ui-heading { font-size: clamp(2rem, 5vw, 3rem); margin: 0 0 .65em; }\n.se-ui-paragraph { max-width: 72ch; color: #475569; }\n.se-ui-card { background: white; border: 1px solid #dce3ed; border-radius: 14px; padding: 24px; margin: 16px 0; box-shadow: 0 3px 12px #1720330a; }\n.se-ui-card h2 { margin: 0 0 8px; }\n.se-ui-card p { margin: 0; color: #475569; }\n.se-ui-input { border: 1px solid #bdc8d8; border-radius: 9px; background: white; padding: .65em .85em; max-width: 100%; }\n.se-ui-output { white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid #dce3ed; background: white; border-radius: 9px; padding: 14px; }\n.se-ui-link { color: #2457c5; text-underline-offset: .2em; }\n.se-ui-button, .se-ui-link { margin: 4px 8px 4px 0; }\n"
     for encoded in ast
         node = _web_node encoded
         if node[0] == "Make"
@@ -284,6 +322,11 @@ make emit_web ast:List[Text] -> List[Text]
             if call[0] == "Call"
                 callee = _web_node call[1]
                 arguments = _web_node call[2]
+            if callee[0] == "Member"
+                owner = _web_node callee[1]
+                if owner[0] == "Atom" and owner[2] == "webui"
+                    body = body + "    " + (try _webui_element callee[2] arguments) + "\n"
+                    continue
             if callee[0] != "Atom" or callee[1] != "Identifier"
                 fail "Expected a named Web component."
             name = callee[2]

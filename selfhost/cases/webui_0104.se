@@ -1,0 +1,17 @@
+make Actions
+    html
+        button "Run"
+    js
+        when click
+            webui.set_text "#out" (text 42)
+page "/"
+    webui.heading "Title & heading"
+    webui.paragraph "Paragraph"
+    webui.card "Card" "Body"
+    webui.input "query" "Search"
+    webui.output "out" "Ready"
+    webui.link "Next" "/next"
+    webui.button "Next" "/next"
+    Actions
+page "/next"
+    webui.heading "Next"
