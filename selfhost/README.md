@@ -304,3 +304,14 @@ them. The process-local AST arena stores copied lists of fields and block
 handles, avoiding repeated JSON/Base64 serialization. The differential suite
 can reuse a GCC precompiled runtime header without caching any test program
 or expected output. These changes require a fresh strict audit before release.
+
+### Diagnostic contract
+
+The SE-written frontend emits structured diagnostic records with source
+coordinates, codes, subjects and hints. The standalone generated compiler
+uses a snapshot of the 0.10.4 C++ diagnostic renderer and spelling algorithm;
+it does not call the production parser or checker. Initial coverage includes
+SE1001–1005, SE2001, SE2101–2105 and loop-control diagnostics. The remaining
+legacy diagnostics, imported-source coordinates and runtime stack traces still
+need parity cases. The Stage0 arena accessor's fallibility regression has
+also been corrected without changing its calling convention.

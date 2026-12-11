@@ -18,4 +18,5 @@ else if target == "check"
     result = try check_file source
 else
     result = try compile_file source output
-say "SE selfhost compiler: generated " + result
+if os.getenv "SE_SELFHOST_QUIET" != "1"
+    say "SE selfhost compiler: generated " + result

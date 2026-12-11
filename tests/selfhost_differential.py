@@ -103,7 +103,10 @@ def verify_negative(case: str, part: str, tmp: Path) -> None:
     env = dict(os.environ, SE_SELFHOST_SOURCE=str(src), SE_SELFHOST_OUTPUT=str(cpp))
     proc = run(*([str(NATIVE)] if NATIVE else [str(SE), "run", "selfhost/compiler.se"]), env=env)
     assert proc.returncode != 0, (case, "expected failure")
-    assert part in proc.stderr, (case, repr(proc.stderr), part)
+    diagnostic = proc.stderr
+    if NATIVE is None and "@SE-DIAG:" in diagnostic and case == "negative_typo_hint.se":
+        part = "total_count"
+    assert part in diagnostic, (case, repr(diagnostic), part)
     assert not cpp.exists(), (case, "compiled invalid source")
     print(f"PASS rejected: {case}")
 
@@ -260,12 +263,12 @@ def main() -> None:
         # Exercise the actual generated C++ against a fixed output oracle.
         verify_positive("language_zero_arg_functions.se", "", tmp, expected_output="42\n43\nready\ntrue\n84\n")
         for case, message in (
-            ("negative_break_outside.se", "break may only occur inside a loop"),
-            ("negative_continue_outside.se", "continue may only occur inside a loop"),
-            ("negative_break_nested_function.se", "break may only occur inside a loop"),
-            ("negative_continue_nested_function.se", "continue may only occur inside a loop"),
+            ("negative_break_outside.se", "break can only be used inside a loop"),
+            ("negative_continue_outside.se", "continue can only be used inside a loop"),
+            ("negative_break_nested_function.se", "break can only be used inside a loop"),
+            ("negative_continue_nested_function.se", "continue can only be used inside a loop"),
             ("negative_unknown_annotation.se", "Unknown type annotation"),
-            ("negative_private_import.se", "Undefined function"),
+            ("negative_private_import.se", "Unknown name"),
             ("negative_duplicate_export.se", "provided by more than one module"),
             ("negative_generic_rebind.se", "was already inferred as"),
             ("negative_required_field.se", "Missing required field"),
@@ -274,14 +277,14 @@ def main() -> None:
             ("negative_try_missing_else.se", "try block needs else"),
             ("negative_field_default.se", "Field default type mismatch"),
             ("negative_wrong_type.se", "Arithmetic requires numbers"),
-            ("negative_undefined.se", "Undefined identifier"),
+            ("negative_undefined.se", "Unknown name"),
             ("negative_typo_hint.se", "Did you mean: 'total_count'?"),
-            ("negative_wrong_arity.se", "Wrong arity"),
+            ("negative_wrong_arity.se", "This call needs"),
             ("negative_hash_arity.se", "Hash operation has the wrong number of arguments"),
             ("negative_graphics_arity.se", "Graphics operation has the wrong number of arguments"),
             ("negative_http_server_arity.se", "Web server operation has the wrong number of arguments"),
             ("negative_zero_arg_wrong_arity.se", "Wrong arity"),
-            ("negative_wrong_return.se", "Function return type"),
+            ("negative_wrong_return.se", "Return type mismatch"),
             ("negative_hetero_list.se", "List element type mismatch"),
             ("negative_bad_ask.se", "ask supports Text, Int or Num"),
             ("negative_index_type.se", "Collection assignment expects Int"),

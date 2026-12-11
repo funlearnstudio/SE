@@ -1202,6 +1202,7 @@ template<class T,class F,class... Rest> auto se_function_pipe(T value,F first,Re
 #include "se_router_runtime.hpp"
 #include "se_game_runtime.hpp"
 #endif
+#include "se_diagnostic_runtime.hpp"
 inline bool se_contains(const SEAny& value,const std::string& needle){
   if(auto text=std::get_if<std::string>(&value))return text->find(needle)!=std::string::npos;
   return se_contains(value,SEAny(needle));

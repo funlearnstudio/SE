@@ -19,7 +19,7 @@ make unpack_node encoded:Text -> List[Text]
     if text.starts encoded "@ast:"
         index = int (text.replace encoded "@ast:" "")
         if index < 1 or index >= _ast_nodes.len
-            fail "Invalid AST node handle."
+            give json.parse encoded
         fields = _ast_nodes[index]
         give collections.take fields fields.len
     give json.parse encoded

@@ -8,6 +8,7 @@ use collections
 use ast_codec
 use type_model
 use science_api
+use diagnostics
 
 # Compiler-resolved symbol inspection, using positions recorded by the parser.
 # The normal checker does not collect rows, so bootstrap and codegen behavior
@@ -32,6 +33,14 @@ make _record_symbol entry:List[Text] line:Text column:Text -> Text
     if not (row in _inspection_rows)
         _inspection_rows.add row
     give "OK"
+
+make _unknown_name symbols:List[List[Text]] name:Text node:List[Text] -> Text
+    names = [""]
+    names = collections.take names 0
+    for entry in symbols
+        names.add entry[0]
+    message = "Unknown name '" + name + "'. No variable, function, type or imported module with this name is visible here."
+    give diagnostic (node_line node) (node_column node) "SE2001" message "" name names
 
 make _source_hint node:List[Text] -> Text
     if node.len > 5
@@ -158,7 +167,7 @@ make _infer encoded:Text symbols:List[List[Text]] -> Text
         if token == "Identifier"
             record = lookup_symbol symbols node[2]
             if record[0] == ""
-                fail "Undefined identifier: " + node[2] + (_source_hint node) + (unknown_symbol_hint symbols node[2])
+                fail (_unknown_name symbols node[2] node)
             if node.len > 5
                 _record_symbol record node[4] node[5]
             if record[1] == "UserType"
@@ -439,7 +448,7 @@ make _infer encoded:Text symbols:List[List[Text]] -> Text
                 give "Text"
             entry = lookup_symbol symbols name
             if entry[0] == ""
-                fail "Undefined function: " + name + (_source_hint callee) + (unknown_symbol_hint symbols name)
+                fail (_unknown_name symbols name callee)
             if callee.len > 5
                 _record_symbol entry callee[4] callee[5]
             if entry[1] == "Unknown"
@@ -449,7 +458,7 @@ make _infer encoded:Text symbols:List[List[Text]] -> Text
             if entry[1] != "Function"
                 fail "Cannot call non-function: " + name
             if int entry[2] != args.len
-                fail "Wrong arity for " + name + ": expected " + entry[2]
+                fail (simple_diagnostic (node_line callee) (node_column callee) "SE2102" ("This call needs " + entry[2] + " values, but got " + string args.len + ".") "Compare the call with its make declaration or module signature; add missing arguments or remove extra arguments.")
             bindings = [["", ""]]
             bindings = collections.take bindings 0
             if entry.len > 5
@@ -464,7 +473,10 @@ make _infer encoded:Text symbols:List[List[Text]] -> Text
                     got = try _infer args[i] symbols
                     try bind_type pair[1] got bindings
                     if not _compatible (resolve_type pair[1] bindings) got
-                        fail "Function " + name + " argument " + string(i + 1) + " expects " + pair[1] + ", got " + got
+                        argument_node = _node args[i]
+                        expected_type = resolve_type pair[1] bindings
+                        message = "Argument " + string(i + 1) + " expects " + expected_type + ", but received " + got + "."
+                        fail (simple_diagnostic (node_line argument_node) (node_column argument_node) "SE2103" message "Pass a compatible value or explicitly convert it if the conversion is valid.")
                     i += 1
             give resolve_type entry[3] bindings
         if callee[0] == "Member"
@@ -853,6 +865,11 @@ make _check_statement encoded:Text symbols:List[List[Text]] return_type:Text -> 
                 field = _node encoded_field
                 if field.len > 3 and field[3] == "required"
                     fail "Missing required field: " + field[0]
+        previous_symbol = lookup_symbol symbols node[1]
+        if previous_symbol[0] != "" and not (_compatible previous_symbol[1] inferred)
+            seed = [""]
+            message = "Type mismatch: '" + node[1] + "' expects " + previous_symbol[1] + ", but the new value is " + inferred + "."
+            fail (diagnostic (node_line node) (node_column node) "SE2101" message "Assign a compatible value, convert it explicitly when valid, or use a different variable." node[1] (collections.take seed 0))
         try assign_symbol symbols node[1] inferred
         if node.len > 5
             _record_symbol (lookup_symbol symbols node[1]) node[4] node[5]
@@ -962,9 +979,9 @@ make _check_statement encoded:Text symbols:List[List[Text]] return_type:Text -> 
         got = try _infer node[2] symbols
         if kind == "give"
             if return_type == "TopLevel"
-                fail "give may only occur inside a function."
+                fail (simple_diagnostic (node_line node) (node_column node) "SE000" "give can only be used inside a function or method." "")
             if not _compatible return_type got
-                fail "Function return type is " + return_type + ", got " + got
+                fail (simple_diagnostic (node_line node) (node_column node) "SE2105" ("Return type mismatch: function expects " + return_type + ", but give returns " + got + ".") "Return a value matching the declared or inferred return type, or correct the function's -> type.")
         give "OK"
     if kind == "TryStmt"
         local = clone_symbols symbols
@@ -994,7 +1011,13 @@ make _check_statement encoded:Text symbols:List[List[Text]] return_type:Text -> 
         if kind == "repeat"
             expected = "Int"
         if not _compatible expected condition
-            fail kind + " requires " + expected + ", got " + condition
+            condition_node = _node node[1]
+            if kind == "repeat"
+                fail (simple_diagnostic (node_line condition_node) (node_column condition_node) "SE000" "repeat needs an Int count." "")
+            keyword = kind
+            if kind == "If"
+                keyword = "if"
+            fail (simple_diagnostic (node_line condition_node) (node_column condition_node) "SE2104" (keyword + " needs a Bool condition, but received " + condition + ".") "Use a comparison such as x != 0, or a Bool value.")
         nested = clone_symbols symbols
         body = try unpack_block node[2]
         try _check_block body nested return_type

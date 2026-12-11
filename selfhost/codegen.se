@@ -1490,7 +1490,7 @@ make emit_checked_program ast:List[Text] symbols:List[List[Text]] -> Text
     prototypes = text.join prototype_parts ""
     functions = text.join function_parts ""
     body = text.join body_parts ""
-    give "#include \"se_bootstrap_runtime.hpp\"\n\n" + type_decls + globals + prototypes + "\n" + functions + "int main() {\n    try {\n" + body + "        return 0;\n    } catch (const std::exception& e) {\n        std::cerr << e.what() << '\\n';\n        return 1;\n    }\n}\n"
+    give "#include \"se_bootstrap_runtime.hpp\"\n\n" + type_decls + globals + prototypes + "\n" + functions + "int main() {\n    try {\n" + body + "        return 0;\n    } catch (const std::exception& e) {\n        se_report_exception(e);\n        return 1;\n    }\n}\n"
 
 make emit_program ast:List[Text] -> Text
     symbols = try check_program ast
