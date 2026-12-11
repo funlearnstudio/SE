@@ -18,6 +18,19 @@
 #include <iostream>
 #include <sstream>
 #include <vector>
+#include <optional>
+#include <random>
+#include <map>
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
+#ifdef _WIN32
+#include <process.h>
+#include <io.h>
+#else
+#include <sys/wait.h>
+#include <fcntl.h>
+#endif
 #ifndef _WIN32
 #include <unistd.h>
 #endif
@@ -106,7 +119,8 @@ void print_help(){
   std::cout<<
     "SE - simple at every level\n\n"
     "Commands:\n"
-    "  se srun|sbuild|scheck file.se  Suspended; use the C++ backend\n"
+    "  se --backend selfhost COMMAND  Select the independent SE compiler (experimental)\n"
+    "  se srun|sbuild|scheck file.se  Use the independent SE compiler\n"
     "  se crun|cbuild|ccheck file.se  Use the C++ implementation\n"
     "  se run file.se                 Run an SE program\n"
     "  se check file.se               Parse and type-check one file\n"
@@ -300,10 +314,10 @@ int new_project(const std::string&kind,const std::filesystem::path&root){
 
 // Conservative, idempotent formatter: normalize source indentation and trailing
 // whitespace while leaving the token sequence, expressions and comments intact.
-int fmt_command(const std::filesystem::path&path,bool check_only){
+int fmt_command(const std::filesystem::path&path,bool check_only,bool already_parsed=false){
   const auto source=read_file(path);
   try{
-    s::Lexer lexer(source);s::Parser parser(lexer.scan());(void)parser.parse();
+    if(!already_parsed){s::Lexer lexer(source);s::Parser parser(lexer.scan());(void)parser.parse();}
     std::istringstream input(source);
     std::string result,line;
     while(std::getline(input,line)){
@@ -456,9 +470,20 @@ void repl(){
   auto execute=[&]{if(pending.empty())return;try{s::Lexer lexer(pending);s::Parser parser(lexer.scan());auto program=parser.parse();checker.check(program);vm.run(program);}catch(const s::Error&e){std::cerr<<s::format_error(e,pending);}catch(const s::RuntimeFailure&e){std::cerr<<e.what()<<'\n';}pending.clear();};
   while(true){std::cout<<(pending.empty()?"> ":". ");if(!std::getline(std::cin,line)){execute();break;}if(line.empty()&&!pending.empty()){execute();continue;}pending+=line+'\n';if(line.find_first_not_of(' ')==0&&line.rfind("if ",0)!=0&&line.rfind("for ",0)!=0&&line.rfind("while ",0)!=0&&line.rfind("repeat ",0)!=0&&line.rfind("make ",0)!=0&&line.rfind("type ",0)!=0&&line.rfind("match ",0)!=0&&line!="try")execute();}
 }
+
+// Shared public CLI; the selected compiler is an independent executable.
+// Never silently substitute the production parser, checker or interpreter.
+#include "selfhost_cli.hpp"
 }
 int main(int argc,char**argv){
   try{
+    std::string selected=std::getenv("SE_BACKEND")?std::getenv("SE_BACKEND"):"cpp";
+    if(argc>=2&&std::string(argv[1])=="--backend"){
+      if(argc<4){std::cerr<<"Use: se --backend cpp|selfhost COMMAND\n";return 2;}
+      selected=argv[2];argv[2]=argv[0];argv+=2;argc-=2;
+    }
+    if(selected!="cpp"&&selected!="selfhost"){std::cerr<<"Unknown backend '"<<selected<<"'. Use cpp or selfhost.\n";return 2;}
+    if(auto result=selfhost_dispatch(argc,argv,selected=="selfhost"))return *result;
     if(argc==3&&std::string(argv[1])=="symbols"){
       const auto source=read_file(argv[2]);
       try{
@@ -501,9 +526,6 @@ int main(int argc,char**argv){
     if(argc!=3){print_help();return 2;}
     std::string cmd=argv[1];
     if(cmd=="crun"||cmd=="cbuild"||cmd=="ccheck")cmd=cmd.substr(1);
-    if(cmd=="srun"||cmd=="sbuild"||cmd=="scheck"){
-      std::cerr<<"SE selfhost backend is suspended. Use crun/cbuild/ccheck.\n";return 1;
-    }
     if(cmd!="run"&&cmd!="check"&&cmd!="build"){std::cerr<<"Unknown command '"<<cmd<<"'.\n\n";print_help();return 2;}return file_command(cmd,argv[2]);
   }catch(const std::exception&e){std::cerr<<"Error: "<<e.what()<<'\n';return 1;}
 }

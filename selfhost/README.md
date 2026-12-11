@@ -315,3 +315,18 @@ SE1001–1005, SE2001, SE2101–2105 and loop-control diagnostics. The remaining
 legacy diagnostics, imported-source coordinates and runtime stack traces still
 need parity cases. The Stage0 arena accessor's fallibility regression has
 also been corrected without changing its calling convention.
+
+### Shared CLI interface
+
+The public SE CLI now accepts `se --backend selfhost COMMAND` (or
+`SE_BACKEND=selfhost`), with `srun/sbuild/scheck` retained as aliases.
+`crun/cbuild/ccheck` explicitly select production. The driver launches the
+independent compiler using argument-vector process creation, never silently
+falls back to the production parser or interpreter, and preserves standard
+input/output for programs. It shares version/help/reference/package/project
+and binding tools, and routes check, run, build, symbols, Web check/build,
+format validation, check-all and test to Selfhost. LSP inherits the selected
+backend. Source-level debugging, tracing and persistent REPL are explicitly
+unsupported pending independent implementations. The experimental compiler
+must exist on disk; the default backend remains C++ and no release is claimed.
+Exact CLI stdout/stderr/status comparisons are part of the strict audit.

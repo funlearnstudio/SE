@@ -16,6 +16,10 @@ else if target == "symbols"
     result = try inspect_file source output
 else if target == "check"
     result = try check_file source
+else if target == "parse"
+    result = try parse_file source
+else if target == "webcheck"
+    result = try check_web_file source
 else
     result = try compile_file source output
 if os.getenv "SE_SELFHOST_QUIET" != "1"

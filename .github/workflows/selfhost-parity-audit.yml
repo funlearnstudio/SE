@@ -30,8 +30,10 @@ jobs:
           SE_SELFHOST_PCH: '1'
           PYTHONUNBUFFERED: '1'
         run: python3 tests/selfhost_stage2.py build/se
-      - name: Validate independent compiler symbols
-        run: python3 tests/selfhost_symbols.py build/se build/se-selfhost
+      - name: Validate independent compiler symbols and exact public CLI parity
+        run: |
+          python3 tests/selfhost_symbols.py build/se build/se-selfhost
+          python3 tests/selfhost_cli_parity.py build/se build/se-selfhost
       - name: Install pinned Emscripten
         run: |
           git clone --depth 1 --branch 3.1.64 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"

@@ -271,3 +271,14 @@ make check_file source_path:Text -> Text
     else
         symbols = try check_program nodes
     give "valid SE"
+
+make parse_file source_path:Text -> Text
+    source = try read source_path
+    nodes = try parse source
+    give "valid SE"
+
+make check_web_file source_path:Text -> Text
+    source = try read source_path
+    nodes = try parse source
+    bundle = try emit_web nodes
+    give "valid SE Web"
