@@ -24,16 +24,25 @@ NATIVE = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
 
 
 def run(*argv: str, input_text: str = "", env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [str(x) for x in argv],
-        input=input_text,
-        text=True,
-        capture_output=True,
-        cwd=ROOT,
-        env=env,
-        timeout=180 if str(argv[0]) == CXX else 45,
-        check=False,
-    )
+    label = " ".join(str(x) for x in argv)
+    start = time.monotonic()
+    print("  STEP BEGIN:", label, flush=True)
+    try:
+        result = subprocess.run(
+            [str(x) for x in argv],
+            input=input_text,
+            text=True,
+            capture_output=True,
+            cwd=ROOT,
+            env=env,
+            timeout=180 if str(argv[0]) == CXX else 45,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        print(f"  STEP TIMEOUT after {time.monotonic() - start:.1f}s: {label}", flush=True)
+        raise
+    print(f"  STEP END: {time.monotonic() - start:.1f}s, exit {result.returncode}", flush=True)
+    return result
 
 
 def prepare_runtime_header(tmp: Path) -> None:
@@ -54,6 +63,7 @@ def prepare_runtime_header(tmp: Path) -> None:
 
 
 def verify_positive(case: str, data: str, tmp: Path, *, expected_output: str | None = None) -> None:
+    print("CASE BEGIN:", case, flush=True)
     src = CASE_DIR / case
     cpp = tmp / (case + ".cpp")
     exe = tmp / (case + (".exe" if os.name == "nt" else ""))
@@ -82,6 +92,7 @@ def verify_positive(case: str, data: str, tmp: Path, *, expected_output: str | N
 
 
 def verify_native_load_failure(case: str, tmp: Path) -> None:
+    print("CASE BEGIN:", case, flush=True)
     src = CASE_DIR / case
     cpp = tmp / (case + ".cpp")
     exe = tmp / (case + (".exe" if os.name == "nt" else ""))
@@ -98,6 +109,7 @@ def verify_native_load_failure(case: str, tmp: Path) -> None:
 
 
 def verify_negative(case: str, part: str, tmp: Path) -> None:
+    print("CASE BEGIN:", case, flush=True)
     src = CASE_DIR / case
     cpp = tmp / (case + ".cpp")
     env = dict(os.environ, SE_SELFHOST_SOURCE=str(src), SE_SELFHOST_OUTPUT=str(cpp))
@@ -112,6 +124,7 @@ def verify_negative(case: str, part: str, tmp: Path) -> None:
 
 
 def verify_http_listener(tmp: Path) -> None:
+    print("CASE BEGIN: language_http_listener.se", flush=True)
     src = CASE_DIR / "language_http_listener.se"
     cpp = tmp / "language_http_listener.cpp"
     exe = tmp / ("language_http_listener.exe" if os.name == "nt" else "language_http_listener")

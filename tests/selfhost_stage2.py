@@ -28,13 +28,16 @@ CXX = os.environ.get("CXX", "c++")
 
 
 def invoke(command: list[str], *, env: dict[str, str] | None = None,
-           timeout_seconds: int = 180) -> None:
+           timeout_seconds: int = 180, live: bool = False) -> None:
     label = " ".join(command)
     start = time.monotonic()
     print("SELFHOST STEP BEGIN:", label, flush=True)
     try:
+        # Long-running suites must inherit the CI output streams. Capturing
+        # both pipes hid all successful cases until the entire suite exited.
         proc = subprocess.run(command, cwd=ROOT, env=env, text=True,
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              stdout=None if live else subprocess.PIPE,
+                              stderr=None if live else subprocess.PIPE,
                               timeout=timeout_seconds, check=False)
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError(
@@ -49,7 +52,8 @@ def invoke(command: list[str], *, env: dict[str, str] | None = None,
     if proc.returncode:
         raise RuntimeError(
             f"Command failed (exit {proc.returncode}): {label}\n"
-            f"stdout:\n{proc.stdout[-12000:]}\nstderr:\n{proc.stderr[-12000:]}\n"
+            + ("See live test output above." if live else
+               f"stdout:\n{proc.stdout[-12000:]}\nstderr:\n{proc.stderr[-12000:]}\n")
         )
 
 
@@ -148,12 +152,14 @@ def verify(se: Path, build_only: bool = False) -> None:
         module_hash = digest(module_cpp)
         if module_hash != digest(module_next_cpp):
             raise RuntimeError("Direct multi-file compiler source mismatch")
+        print("STAGE2/3/4 GENERATED SOURCE MATCH:", hashes[0], flush=True)
+        print("DIRECT MULTI-FILE SOURCE MATCH:", module_hash, flush=True)
         # The final compiler now comes from the real module graph, rather than
         # from a Python-bundled input. Exercise both native and Web backends.
         invoke([sys.executable, str(ROOT / "tests" / "selfhost_differential.py"),
-                str(se), str(module_compiler)], timeout_seconds=900)
+                str(se), str(module_compiler)], timeout_seconds=900, live=True)
         invoke([sys.executable, str(ROOT / "tests" / "selfhost_web.py"),
-                str(se), str(module_compiler)], timeout_seconds=180)
+                str(se), str(module_compiler)], timeout_seconds=180, live=True)
         exported_binary = ROOT / "build" / ("se-selfhost.exe" if os.name == "nt" else "se-selfhost")
         exported_binary.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(module_compiler, exported_binary)
