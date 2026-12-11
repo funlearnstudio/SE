@@ -1,0 +1,7 @@
+# This is compiled to C++ by the independent SE-written compiler, then by em++.
+use parser
+use web_codegen
+
+make wasm_compile source:Text -> List[Text]
+    nodes = try parse source
+    give try emit_web nodes

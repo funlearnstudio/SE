@@ -267,3 +267,19 @@ Typed `read` (scalar and one-dimensional List) and multidimensional sized
 Lists are ported to the parser, checker and native emitter. Sized Lists also
 have a browser lowering. The new regression checks stdin, Bool/Text and
 independent nested rows; compilation remains to be verified.
+
+### Selfhost inspection and WebAssembly build
+
+The source parser now records identifier and declaration coordinates. The
+compiler can emit compiler-resolved TSV symbol types for a single source unit
+using `SE_SELFHOST_TARGET=symbols` and an output file. Original positions for
+source modules rewritten by the loader remain a limitation. The production
+editor still uses its existing executable by default.
+
+`tools/build-selfhost-web-wasm.sh` builds a separate browser compiler from SE
+source using an independently generated selfhost executable and Emscripten.
+The browser entry compiles component Web programs, not native SE workloads.
+It excludes the platform-specific scientific, device and networking runtimes.
+The C ABI matches `se_web_compile` and the existing Web WASM test harness.
+This build path has not yet been verified; legacy ui.* Web generation and
+full editor integration remain separate tasks.

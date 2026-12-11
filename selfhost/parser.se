@@ -126,7 +126,7 @@ make _prefix tokens:List[List[Text]] state:List[Int] -> Text
         give pack_node ([forced, json.stringify items, "", ""])
     if kind in ["Integer", "Number", "Duration", "String", "true", "false", "Identifier"]
         tok = _advance tokens state
-        give pack_node (["Atom", tok[0], tok[1], ""])
+        give pack_node (["Atom", tok[0], tok[1], "", tok[2], tok[3]])
     tok = tokens[state[0]]
     fail "Expected SE expression, got " + kind + " at line " + tok[2]
 
@@ -390,7 +390,7 @@ make _statement tokens:List[List[Text]] state:List[Int] -> Text
                     fail "read supports Int, Num, Text, and Bool."
                 try _expect tokens state "Newline"
                 value = pack_node (["ReadValue", input_type[1], length, input_name[1]])
-                give json.stringify (["Assign", input_name[1], value, ""])
+                give json.stringify (["Assign", input_name[1], value, "", input_name[2], input_name[3]])
         if token[1] in ["html", "css", "style", "js"] and following[0] == "Newline"
             _advance tokens state
             give try _web_section tokens state token[1]
@@ -582,13 +582,13 @@ make _statement tokens:List[List[Text]] state:List[Int] -> Text
             if _kind tokens state == ":"
                 _advance tokens state
                 annotation = try _type_ref tokens state
-            params.add (json.stringify ([param[1], annotation]))
+            params.add (json.stringify ([param[1], annotation, param[2], param[3]]))
         return_type = "Unknown"
         if _kind tokens state == "->"
             _advance tokens state
             return_type = try _type_ref tokens state
         body = try _isolated_body tokens state
-        give json.stringify (["Make", name[1], json.stringify params, try pack_block body, return_type, json.stringify generics])
+        give json.stringify (["Make", name[1], json.stringify params, try pack_block body, return_type, json.stringify generics, name[2], name[3]])
     if kind == "ask"
         next_token = tokens[state[0] + 1]
         if next_token[0] == "Identifier"
@@ -680,13 +680,13 @@ make _statement tokens:List[List[Text]] state:List[Int] -> Text
                             dimensions.add sizes[dimension_index]
                             dimension_index -= 1
                         allocation = pack_node (["SizedList", element, json.stringify dimensions, ""])
-                        give json.stringify (["Assign", cursor[2], allocation, ""])
+                        give json.stringify (["Assign", cursor[2], allocation, "", cursor[4], cursor[5]])
             if annotation != ""
                 fail "A typed, sized List must be initialized with []."
             if target[0] == "Atom" and target[1] == "Identifier"
                 if initializer.len > 0
-                    give json.stringify (["AssignInit", target[2], expr, json.stringify initializer])
-                give json.stringify (["Assign", target[2], expr, ""])
+                    give json.stringify (["AssignInit", target[2], expr, json.stringify initializer, target[4], target[5]])
+                give json.stringify (["Assign", target[2], expr, "", target[4], target[5]])
             if target[0] == "Index"
                 give json.stringify (["AssignIndex", target[1], target[2], expr])
             if target[0] == "Member"

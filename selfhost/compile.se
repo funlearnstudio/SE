@@ -249,3 +249,24 @@ make compile_web_file source_path:Text output_path:Text -> Text
         try write (string (path.join output_path name)) bundle[index]
         index += 1
     give output_path
+
+# Inspect a single source unit using its original coordinates. Local source
+# module rewriting is deliberately not applied here (it changes columns).
+make inspect_file source_path:Text output_path:Text -> Text
+    source = try read source_path
+    nodes = try parse source
+    rows = try inspect_program nodes
+    try write output_path ((text.join rows "\n") + "\n")
+    give output_path
+
+make check_file source_path:Text -> Text
+    seen = collections.take [""] 0
+    active = collections.take [""] 0
+    entries = collections.take [""] 0
+    nodes = try _load_source source_path (string (path.parent source_path)) seen active entries
+    nodes = _deduplicate_uses nodes
+    if try has_web nodes
+        bundle = try emit_web nodes
+    else
+        symbols = try check_program nodes
+    give "valid SE"

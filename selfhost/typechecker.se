@@ -9,6 +9,34 @@ use ast_codec
 use type_model
 use science_api
 
+# Compiler-resolved symbol inspection, using positions recorded by the parser.
+# The normal checker does not collect rows, so bootstrap and codegen behavior
+# do not depend on inspection. Records use the production TSV shape.
+_inspection_enabled = false
+_inspection_rows = collections.take [""] 0
+
+make _record_symbol entry:List[Text] line:Text column:Text -> Text
+    if not _inspection_enabled or entry[0] == ""
+        give "OK"
+    kind = entry[1]
+    if kind == "UserType"
+        kind = entry[0]
+    row = line + "\t" + column + "\t" + entry[0] + "\t" + kind
+    if entry[1] == "Function"
+        row = row + "\t" + entry[3]
+        if entry.len > 4
+            for encoded_param in (_node entry[4])
+                parameter = _node encoded_param
+                row = row + "\t" + parameter[1]
+    if not (row in _inspection_rows)
+        _inspection_rows.add row
+    give "OK"
+
+make _source_hint node:List[Text] -> Text
+    if node.len > 5
+        give " at " + node[4] + ":" + node[5]
+    give ""
+
 make _node encoded:Text -> List[Text]
     give unpack_node encoded
 
@@ -129,7 +157,9 @@ make _infer encoded:Text symbols:List[List[Text]] -> Text
         if token == "Identifier"
             record = lookup_symbol symbols node[2]
             if record[0] == ""
-                fail "Undefined identifier: " + node[2] + (unknown_symbol_hint symbols node[2])
+                fail "Undefined identifier: " + node[2] + (_source_hint node) + (unknown_symbol_hint symbols node[2])
+            if node.len > 5
+                _record_symbol record node[4] node[5]
             if record[1] == "UserType"
                 try _user_bindings record[0] record
                 give record[0]
@@ -404,7 +434,9 @@ make _infer encoded:Text symbols:List[List[Text]] -> Text
                 give "Text"
             entry = lookup_symbol symbols name
             if entry[0] == ""
-                fail "Undefined function: " + name + (unknown_symbol_hint symbols name)
+                fail "Undefined function: " + name + (_source_hint callee) + (unknown_symbol_hint symbols name)
+            if callee.len > 5
+                _record_symbol entry callee[4] callee[5]
             if entry[1] == "Unknown"
                 for argument in args
                     try _infer argument symbols
@@ -798,6 +830,8 @@ make _check_statement encoded:Text symbols:List[List[Text]] return_type:Text -> 
                 if field.len > 3 and field[3] == "required"
                     fail "Missing required field: " + field[0]
         try assign_symbol symbols node[1] inferred
+        if node.len > 5
+            _record_symbol (lookup_symbol symbols node[1]) node[4] node[5]
         give "OK"
     if kind == "AssignInit"
         type_name = try _infer node[2] symbols
@@ -831,6 +865,8 @@ make _check_statement encoded:Text symbols:List[List[Text]] return_type:Text -> 
                 if not supplied
                     fail "Missing required field: " + field[0]
         try assign_symbol symbols node[1] type_name
+        if node.len > 5
+            _record_symbol (lookup_symbol symbols node[1]) node[4] node[5]
         give "OK"
     if kind == "AssignIndex"
         target_type = try _infer node[1] symbols
@@ -1023,6 +1059,8 @@ make _check_statement encoded:Text symbols:List[List[Text]] return_type:Text -> 
             if node.len > 5
                 entry.add node[5]
             try replace_symbol symbols entry
+        if node.len > 7
+            _record_symbol entry node[6] node[7]
         local = clone_symbols symbols
         if node.len > 5
             try _add_generics node[5] local
@@ -1031,6 +1069,8 @@ make _check_statement encoded:Text symbols:List[List[Text]] return_type:Text -> 
             pair = _node item
             try _validate_type pair[1] local
             try define_symbol local pair[0] pair[1] "0" ""
+            if pair.len > 3
+                _record_symbol (lookup_symbol local pair[0]) pair[2] pair[3]
         body = try unpack_block node[3]
         try _check_block body local node[4]
         if node[4] != "Unknown" and node[4] != "None" and node[4] != "Any" and not (try _guarantees_return body)
@@ -1217,6 +1257,16 @@ make check_program statements:List[Text] -> List[List[Text]]
             if node.len > 5
                 entry.add node[5]
             try replace_symbol symbols entry
+    saved_inspection = _inspection_enabled
+    _inspection_enabled = false
     try _infer_forward_returns statements symbols
+    _inspection_enabled = saved_inspection
     try _check_block statements symbols "TopLevel"
     give symbols
+
+make inspect_program statements:List[Text] -> List[Text]
+    _inspection_rows = collections.take [""] 0
+    _inspection_enabled = true
+    symbols = try check_program statements
+    _inspection_enabled = false
+    give _inspection_rows

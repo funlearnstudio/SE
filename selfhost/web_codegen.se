@@ -201,6 +201,7 @@ make _web_element_html encoded:Text bindings:Map[Text,Text] attributes:Text -> T
             give ""
         give _web_escape (try _web_text node[2] bindings)
     content = ""
+    root = attributes != ""
     if node[2] != ""
         value = _web_node (_web_resolve node[2] bindings)
         if value[0] == "Map"
@@ -209,7 +210,10 @@ make _web_element_html encoded:Text bindings:Map[Text,Text] attributes:Text -> T
                 pair = _web_node item
                 name = try _web_text pair[0] bindings
                 attribute = try _web_text pair[1] bindings
-                attributes = attributes + " " + name + "=\"" + (_web_escape attribute) + "\""
+                if root and name == "class"
+                    attributes = text.replace attributes "\" data-se-instance=" (" " + (_web_escape attribute) + "\" data-se-instance=")
+                else if not (root and name == "data-se-instance")
+                    attributes = attributes + " " + name + "=\"" + (_web_escape attribute) + "\""
         else
             content = _web_escape (try _web_text node[2] bindings)
     children = try unpack_block node[3]

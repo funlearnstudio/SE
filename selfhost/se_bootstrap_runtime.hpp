@@ -1161,12 +1161,15 @@ template<class F, class T> auto se_function_reduce(F function, const SEList<T>& 
   return state;
 }
 
+#ifndef SE_BOOTSTRAP_WEB_ONLY
 #include "se_native_runtime.hpp"
+#endif
 
 template<class T> auto se_function_pipe(T value){return value;}
 template<class T,class F,class... Rest> auto se_function_pipe(T value,F first,Rest... rest){return se_function_pipe(first(std::move(value)),std::move(rest)...);}
 
 #include "se_dynamic_runtime.hpp"
+#ifndef SE_BOOTSTRAP_WEB_ONLY
 #include "se_iter_runtime.hpp"
 #include "se_encoding_runtime.hpp"
 #include "se_config_runtime.hpp"
@@ -1189,6 +1192,7 @@ template<class T,class F,class... Rest> auto se_function_pipe(T value,F first,Re
 #include "se_tooling_runtime.hpp"
 #include "se_router_runtime.hpp"
 #include "se_game_runtime.hpp"
+#endif
 inline bool se_contains(const SEAny& value,const std::string& needle){
   if(auto text=std::get_if<std::string>(&value))return text->find(needle)!=std::string::npos;
   return se_contains(value,SEAny(needle));
