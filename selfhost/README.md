@@ -330,3 +330,5 @@ backend. Source-level debugging, tracing and persistent REPL are explicitly
 unsupported pending independent implementations. The experimental compiler
 must exist on disk; the default backend remains C++ and no release is claimed.
 Exact CLI stdout/stderr/status comparisons are part of the strict audit.
+
+The third audit built the C++ CLI successfully and passed the standalone scientific runtime and four frontend tests. The AST isolation fixture then failed production type checking: indexing a parenthesized function result is parsed as a separate bare-call argument. The fixture now binds the decoded value before indexing; the isolation assertion itself is unchanged. Strict bootstrap and release packaging remain unverified. The branch audit is triggered on relevant source changes, not on main.

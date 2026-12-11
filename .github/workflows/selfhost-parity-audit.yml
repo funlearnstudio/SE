@@ -3,7 +3,14 @@ on:
   workflow_dispatch:
   push:
     branches: [selfhost/0.10.4-parity]
-    paths: ['.github/workflows/selfhost-parity-audit.yml']
+    paths:
+      - '.github/workflows/selfhost-parity-audit.yml'
+      - 'selfhost/**'
+      - 'tests/selfhost*'
+      - 'src/**'
+      - 'include/**'
+      - 'tools/*selfhost*'
+      - 'CMakeLists.txt'
 permissions:
   contents: read
 jobs:

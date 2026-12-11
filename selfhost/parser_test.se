@@ -62,12 +62,14 @@ fields[2] = "changed"
 decoded_fields = unpack_node handle
 test.equal decoded_fields[2] "original"
 decoded_fields[2] = "changed again"
-test.equal (unpack_node handle)[2] "original"
+reloaded_fields = unpack_node handle
+test.equal reloaded_fields[2] "original"
 statements = [handle]
 block_handle = try pack_block statements
 statements[0] = "changed"
 decoded_block = try unpack_block block_handle
 test.equal decoded_block[0] handle
 decoded_block[0] = "changed again"
-test.equal (try unpack_block block_handle)[0] handle
+reloaded_block = try unpack_block block_handle
+test.equal reloaded_block[0] handle
 say "AST arena isolation passed"
