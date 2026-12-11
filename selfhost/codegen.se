@@ -645,6 +645,12 @@ make _emit_call encoded:Text -> Text
                     give try _apply_or_direct "se_time_from_unix" generated node[2]
                 if method == "iso"
                     give try _apply_or_direct "se_time_iso" generated node[2]
+                if method == "unix_precise"
+                    give try _apply_or_direct "se_time_unix_precise" generated node[2]
+                if method == "now_iso"
+                    give "se_datetime_now()"
+                if method in ["timestamp", "from_timestamp", "format", "add_seconds"]
+                    give try _apply_or_direct ("se_datetime_" + method) generated node[2]
                 fail "Time module function not yet supported: " + method
             if module == "file"
                 if method == "read"
@@ -952,6 +958,10 @@ make _emit_expr encoded:Text -> Text
                     give "se_cwd()"
             if module == "time" and member == "now"
                 give "se_time_now()"
+            if module == "time" and member == "now_iso"
+                give "se_datetime_now()"
+            if module == "time" and member == "timestamp"
+                give "se_datetime_timestamp()"
             if module == "datetime" and member == "now"
                 give "se_datetime_now()"
             if module == "datetime" and member == "timestamp"

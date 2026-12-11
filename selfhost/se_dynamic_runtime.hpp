@@ -90,6 +90,17 @@ template<class T> struct SEDynamicModel final : SEDynamic {
     else return SEDynamic::pairs();
   }
   bool equal(const SEDynamic& other)const override {
+    if constexpr(SECategory<T>::kind==1){
+      return other.type()=="List" && iterate()==other.iterate();
+    }else if constexpr(SECategory<T>::kind==2){
+      return other.type()=="Map" && pairs()==other.pairs();
+    }else if constexpr(SECategory<T>::kind==3){
+      if(other.type()!="Set")return false;
+      auto a=iterate(),b=other.iterate();
+      if(a.size()!=b.size())return false;
+      for(const auto& v:a)if(std::find(b.begin(),b.end(),v)==b.end())return false;
+      return true;
+    }
     const auto* model=dynamic_cast<const SEDynamicModel*>(&other);
     if constexpr(requires {value==value;})return model && value==model->value;
     else return model==this;

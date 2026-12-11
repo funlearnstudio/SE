@@ -396,8 +396,15 @@ inline SEAny to_any(const Value& a) {
   },a.data());
 }
 inline Value invoke(const std::string& module,const std::string& method,const Args& args) {
-  auto ops=entries(module=="time"?"clock":module);
-  for(const auto& e:ops)if(e.name==method){
+  static const auto registry=[](){
+    std::map<std::string,std::vector<Entry>> table;
+    for(const std::string module_name:{"numeric","autograd","device","ml","tensor","data","clock","algorithm","stats","ai"})
+      table.emplace(module_name,entries(module_name));
+    return table;
+  }();
+  const auto found=registry.find(module=="time"?"clock":module);
+  if(found==registry.end())throw std::runtime_error("Unknown scientific module: "+module);
+  for(const auto& e:found->second)if(e.name==method){
     if(e.params.size()!=args.size())throw std::runtime_error("Wrong scientific operation arity.");
     return e.op(args,{});
   }

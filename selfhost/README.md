@@ -283,3 +283,10 @@ It excludes the platform-specific scientific, device and networking runtimes.
 The C ABI matches `se_web_compile` and the existing Web WASM test harness.
 This build path has not yet been verified; legacy ui.* Web generation and
 full editor integration remain separate tasks.
+
+A separate one-branch audit workflow runs on changes to its own workflow file
+or manual dispatch only. It does not change the main branch's release or
+automatic-test configuration. The audit first builds the standalone scientific
+runtime, then checks the SE source, symbol inspection, strict bootstrap,
+differential and WebAssembly paths. Actual GPU kernels are tested only when a
+supported device is present.

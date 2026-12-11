@@ -13,7 +13,8 @@ use science_api
 # The normal checker does not collect rows, so bootstrap and codegen behavior
 # do not depend on inspection. Records use the production TSV shape.
 _inspection_enabled = false
-_inspection_rows = collections.take [""] 0
+_inspection_rows = [""]
+_inspection_rows = collections.take _inspection_rows 0
 
 make _record_symbol entry:List[Text] line:Text column:Text -> Text
     if not _inspection_enabled or entry[0] == ""
@@ -300,6 +301,10 @@ make _infer encoded:Text symbols:List[List[Text]] -> Text
                 give "Text"
             if owner[2] == "time" and member == "now"
                 give "Time"
+            if owner[2] == "time" and member == "now_iso"
+                give "Text"
+            if owner[2] == "time" and member == "timestamp"
+                give "Int"
             if owner[2] == "logging" and member == "records"
                 give "Any"
             if owner[2] == "node" and member == "version"
@@ -530,6 +535,25 @@ make _infer encoded:Text symbols:List[List[Text]] -> Text
                     if callee[2] == "iso"
                         if args.len != 1
                             fail "time.iso expects one Time."
+                        give "Text"
+                    if callee[2] == "unix_precise"
+                        if args.len != 1
+                            fail "time.unix_precise expects one Time."
+                        give "Num"
+                    if callee[2] == "now_iso" or callee[2] == "timestamp"
+                        if args.len != 0
+                            fail "time operation expects no arguments."
+                        if callee[2] == "timestamp"
+                            give "Int"
+                        give "Text"
+                    if callee[2] == "from_timestamp" or callee[2] == "format" or callee[2] == "add_seconds"
+                        expected = 2
+                        if callee[2] == "from_timestamp"
+                            expected = 1
+                        if args.len != expected
+                            fail "Wrong arity for time operation."
+                        if callee[2] == "add_seconds"
+                            give "Int"
                         give "Text"
                 if owner[0] == "Atom" and owner[2] == "file"
                     if callee[2] == "open"
@@ -1265,7 +1289,8 @@ make check_program statements:List[Text] -> List[List[Text]]
     give symbols
 
 make inspect_program statements:List[Text] -> List[Text]
-    _inspection_rows = collections.take [""] 0
+    seed = [""]
+    _inspection_rows = collections.take seed 0
     _inspection_enabled = true
     symbols = try check_program statements
     _inspection_enabled = false

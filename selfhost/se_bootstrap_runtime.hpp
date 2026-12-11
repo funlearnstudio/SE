@@ -186,6 +186,9 @@ inline SETime se_time_from_unix(std::int64_t value){
 inline std::int64_t se_time_unix(const SETime& value){
   return static_cast<std::int64_t>(std::chrono::system_clock::to_time_t(value.point));
 }
+inline double se_time_unix_precise(const SETime& value){
+  return std::chrono::duration<double>(value.point.time_since_epoch()).count();
+}
 inline std::ostream& operator<<(std::ostream& out,const SEDuration& d){
   return out<<d.milliseconds<<"ms";
 }
@@ -890,12 +893,16 @@ inline std::string se_help_text(const SEFile&){return "members: help, read, writ
 template<class T> inline std::string se_help_text(const T&){return "members: help";}
 inline void se_test_ok(bool value){if(!value)throw std::runtime_error("test.ok failed");}
 template<class A,class B> inline void se_test_equal(const A& actual,const B& expected){
-  if constexpr(requires { actual==expected; }){
+  if constexpr(std::is_same_v<std::decay_t<A>,SEAny>||std::is_same_v<std::decay_t<B>,SEAny>){
+    if(!(SEAny(actual)==SEAny(expected)))throw std::runtime_error("test.equal failed");
+  }else if constexpr(requires { actual==expected; }){
     if(!(actual==expected))throw std::runtime_error("test.equal failed");
   }else throw std::runtime_error("test.equal does not support these value types");
 }
 template<class A,class B> inline void se_test_not_equal(const A& actual,const B& expected){
-  if constexpr(requires { actual==expected; }){
+  if constexpr(std::is_same_v<std::decay_t<A>,SEAny>||std::is_same_v<std::decay_t<B>,SEAny>){
+    if(SEAny(actual)==SEAny(expected))throw std::runtime_error("test.not_equal failed");
+  }else if constexpr(requires { actual==expected; }){
     if(actual==expected)throw std::runtime_error("test.not_equal failed");
   }else throw std::runtime_error("test.not_equal does not support these value types");
 }
