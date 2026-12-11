@@ -185,6 +185,7 @@ def main() -> None:
         verify_positive("language_remainder.se", "", tmp)
         verify_positive("language_repeat_count.se", "", tmp)
         verify_positive("language_numeric_0104.se", "", tmp)
+        verify_positive("language_sized_read_0104.se", "3 4 5 6 true hello\n", tmp)
         verify_positive("language_native_ai_smoke_0104.se", "", tmp)
         verify_positive("language_native_ai_training_0104.se", "", tmp)
         verify_positive("language_loop_control.se", "", tmp)

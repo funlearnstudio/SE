@@ -55,6 +55,19 @@ make _web_expr encoded:Text bindings:Map[Text,Text] -> Text
         if op == "!="
             op = "!=="
         give "(" + left + " " + op + " " + right + ")"
+    if kind == "SizedList"
+        dimensions = []
+        for item in (_web_node node[2])
+            dimensions.add (try _web_expr item bindings)
+        leaf = "0"
+        if node[1] == "Text"
+            leaf = json.stringify ""
+        else if node[1] == "Bool"
+            leaf = "false"
+        else if node[1] == "Num"
+            leaf = "0.0"
+        dims = "[" + (text.join dimensions ",") + "]"
+        give "(()=>{const d=" + dims + ";let total=0,layer=1;for(const n of d){if(!Number.isSafeInteger(n)||n<0||n>1000000||(layer&&n>Math.floor(1000000/layer)))throw new Error('Invalid sized List dimensions.');layer*=n;total+=layer;if(total>1000000)throw new Error('A sized List exceeds 1000000 slots.');}const build=i=>i===d.length?" + leaf + ":Array.from({length:d[i]},()=>build(i+1));return build(0);})()"
     if kind == "List" or kind == "Set"
         items = _web_node node[1]
         values = []

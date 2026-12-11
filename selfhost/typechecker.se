@@ -99,6 +99,21 @@ make _infer encoded:Text symbols:List[List[Text]] -> Text
     kind = node[0]
     if kind == "NativeCall"
         give node[4]
+    if kind == "ReadValue"
+        if node[2] == ""
+            give node[1]
+        length_type = try _infer node[2] symbols
+        if not (length_type in ["Int", "Unknown"])
+            fail "read array length needs Int."
+        give "List[" + node[1] + "]"
+    if kind == "SizedList"
+        result = node[1]
+        for dimension in (_node node[2])
+            length_type = try _infer dimension symbols
+            if not (length_type in ["Int", "Unknown"])
+                fail "A sized List dimension needs Int."
+            result = "List[" + result + "]"
+        give result
     if kind == "Atom"
         token = node[1]
         if token == "Integer"

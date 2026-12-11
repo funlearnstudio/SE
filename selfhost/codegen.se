@@ -202,7 +202,7 @@ make _ordered_apply function:Text arguments:Text -> Text
 make _has_side_effect encoded:Text -> Bool
     node = _node encoded
     kind = node[0]
-    if kind == "Call" or kind == "Ask" or kind == "Try"
+    if kind in ["Call", "Ask", "Try", "ReadValue", "SizedList"]
         give true
     if kind == "Unary"
         give try _has_side_effect node[2]
@@ -783,6 +783,19 @@ make _abi_type source:Text -> Text
 make _emit_expr encoded:Text -> Text
     node = _node encoded
     kind = node[0]
+    if kind == "ReadValue"
+        cpp_type = try _ctype node[1]
+        if node[2] == ""
+            give "se_read_value<" + cpp_type + ">(" + (json.stringify node[3]) + ")"
+        count = try _emit_expr node[2]
+        give "se_read_list<" + cpp_type + ">(" + count + ", " + (json.stringify node[3]) + ")"
+    if kind == "SizedList"
+        cpp_type = try _ctype node[1]
+        dimensions = _node node[2]
+        arguments = []
+        for dimension in dimensions
+            arguments.add (try _emit_expr dimension)
+        give "se_sized_list<" + cpp_type + ">(std::array<std::int64_t," + string dimensions.len + ">{" + (text.join arguments ", ") + "})"
     if kind == "NativeCall"
         types = _node node[5]
         arguments = _node node[6]

@@ -357,6 +357,43 @@ inline double se_num(const std::string& v) {
 }
 template<class T> inline double se_num(const T& v) {return static_cast<double>(v);}
 inline double se_num(const SEAny& v){if(auto p=std::get_if<std::int64_t>(&v))return static_cast<double>(*p);if(auto p=std::get_if<double>(&v))return *p;if(auto p=std::get_if<bool>(&v))return *p?1.0:0.0;if(auto p=std::get_if<std::string>(&v))return se_num(*p);throw std::runtime_error("Cannot convert dynamic value to Num.");}
+
+// Contest input and fixed-size arrays use the same checked limits as production.
+template<class T> T se_read_value(const std::string& name) {
+  std::string token;
+  if(!(std::cin>>token))throw std::runtime_error("read: unexpected end of standard input for '"+name+"'.");
+  if constexpr(std::is_same_v<T,std::string>)return token;
+  else if constexpr(std::is_same_v<T,bool>)return se_bool(token);
+  else if constexpr(std::is_same_v<T,std::int64_t>)return se_int(token);
+  else return se_num(token);
+}
+template<class T> SEList<T> se_read_list(std::int64_t count,const std::string& name) {
+  if(count<0||count>1000000)throw std::runtime_error("read array length must be between 0 and 1000000.");
+  SEList<T> result;
+  for(std::int64_t i=0;i<count;++i)result.push_back(se_read_value<T>(name));
+  return result;
+}
+template<class T,std::size_t Level=0,std::size_t N>
+auto se_sized_build(const std::array<std::int64_t,N>& dimensions) {
+  if constexpr(Level==N)return T{};
+  else {
+    using Child=decltype(se_sized_build<T,Level+1>(dimensions));
+    SEList<Child> result;
+    for(std::int64_t i=0;i<dimensions[Level];++i)result.push_back(se_sized_build<T,Level+1>(dimensions));
+    return result;
+  }
+}
+template<class T,std::size_t N>
+auto se_sized_list(const std::array<std::int64_t,N>& dimensions) {
+  std::int64_t total=0,layer=1;
+  for(auto n:dimensions){
+    if(n<0||n>1000000||(layer&&n>1000000/layer))throw std::runtime_error("Invalid sized List dimensions.");
+    layer*=n;total+=layer;
+    if(total>1000000)throw std::runtime_error("A sized List exceeds 1000000 slots.");
+  }
+  return se_sized_build<T>(dimensions);
+}
+
 // SE char(codepoint): encode a Unicode scalar as UTF-8.
 inline std::string se_char(std::int64_t value) {
   if(value<0 || value>0x10ffff || (value>=0xd800 && value<=0xdfff))

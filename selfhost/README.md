@@ -262,3 +262,8 @@ This is a source port, not a successful execution or bootstrap claim. The
 scientific runtime adapter and the strict independent bootstrap still need
 compilation and differential verification; hardware execution requires a
 supported device. Legacy collection and time functions remain separate.
+
+Typed `read` (scalar and one-dimensional List) and multidimensional sized
+Lists are ported to the parser, checker and native emitter. Sized Lists also
+have a browser lowering. The new regression checks stdin, Bool/Text and
+independent nested rows; compilation remains to be verified.

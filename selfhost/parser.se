@@ -374,6 +374,23 @@ make _statement tokens:List[List[Text]] state:List[Int] -> Text
     if kind == "Identifier"
         token = tokens[state[0]]
         following = tokens[state[0] + 1]
+        if token[1] == "read" and following[0] == "Identifier"
+            after_name = tokens[state[0] + 2]
+            if after_name[0] in [":", "["]
+                _advance tokens state
+                input_name = _advance tokens state
+                length = ""
+                if _kind tokens state == "["
+                    _advance tokens state
+                    length = try _expression tokens state 1
+                    try _expect tokens state "]"
+                try _expect tokens state ":"
+                input_type = _advance tokens state
+                if not (input_type[1] in ["Int", "Num", "Text", "Bool"])
+                    fail "read supports Int, Num, Text, and Bool."
+                try _expect tokens state "Newline"
+                value = pack_node (["ReadValue", input_type[1], length, input_name[1]])
+                give json.stringify (["Assign", input_name[1], value, ""])
         if token[1] in ["html", "css", "style", "js"] and following[0] == "Newline"
             _advance tokens state
             give try _web_section tokens state token[1]
@@ -600,7 +617,13 @@ make _statement tokens:List[List[Text]] state:List[Int] -> Text
     if kind == "Identifier" or kind == "("
         saved = state[0]
         target_expr = try _expression tokens state 9
+        annotation = ""
+        if _kind tokens state == ":"
+            _advance tokens state
+            annotation = try _type_ref tokens state
         op = _kind tokens state
+        if annotation != "" and op != "="
+            fail "A typed, sized List must be initialized with []."
         if op in ["=", "+=", "-=", "*=", "/=", "%="]
             _advance tokens state
             expr = try _expression tokens state 1
@@ -635,6 +658,31 @@ make _statement tokens:List[List[Text]] state:List[Int] -> Text
                     binary_op = "%"
                 expr = json.stringify (["Binary", binary_op, target_expr, expr])
             target = _node target_expr
+            if target[0] == "Index" and op == "="
+                rhs = _node expr
+                if rhs[0] == "List" and (_node rhs[1]).len == 0
+                    sizes = []
+                    cursor = target
+                    while cursor[0] == "Index"
+                        sizes.add cursor[2]
+                        cursor = _node cursor[1]
+                    if cursor[0] == "Atom" and cursor[1] == "Identifier"
+                        if initializer.len > 0
+                            fail "A sized List cannot have an initializer block."
+                        element = annotation
+                        if element == ""
+                            element = "Int"
+                        if not (element in ["Int", "Num", "Text", "Bool"])
+                            fail "A sized List element type must be Int, Num, Text, or Bool."
+                        dimensions = []
+                        dimension_index = sizes.len - 1
+                        while dimension_index >= 0
+                            dimensions.add sizes[dimension_index]
+                            dimension_index -= 1
+                        allocation = pack_node (["SizedList", element, json.stringify dimensions, ""])
+                        give json.stringify (["Assign", cursor[2], allocation, ""])
+            if annotation != ""
+                fail "A typed, sized List must be initialized with []."
             if target[0] == "Atom" and target[1] == "Identifier"
                 if initializer.len > 0
                     give json.stringify (["AssignInit", target[2], expr, json.stringify initializer])
