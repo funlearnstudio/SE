@@ -1,11 +1,12 @@
 # SE self-hosting compiler parser (recursive descent + Pratt precedence).
 # AST is JSON Text nodes inside List[Text] to respect homogeneous SE Lists.
 # Expr: Atom / Unary / Binary / List / Index / Member / Call / Ask / Try.
-# Stmt: Assign / ExprStmt / say / give / If / while / repeat / For / Make / Use / fail.
+# Stmt: Assign / ExprStmt / say / give / If / while / repeat / For / break / continue / Make / Use / fail.
 use lexer
 use json
 use text
 use ast_codec
+use diagnostics
 
 make _node encoded:Text -> List[Text]
     give unpack_node encoded
@@ -18,13 +19,34 @@ make _advance tokens:List[List[Text]] state:List[Int] -> List[Text]
     state[0] += 1
     give token
 
-make _expect tokens:List[List[Text]] state:List[Int] wanted:Text -> Text
+make _expect_message tokens:List[List[Text]] state:List[Int] wanted:Text message:Text -> Text
     found = _kind tokens state
     if found != wanted
         tok = tokens[state[0]]
-        fail "SE parser expected " + wanted + ", got " + found + " at " + tok[2] + ":" + tok[3]
+        hint = "Expected " + (token_display wanted) + ", found " + (token_display found) + ". Correct the syntax at the highlighted position."
+        fail (simple_diagnostic tok[2] tok[3] "SE1001" message hint)
     _advance tokens state
     give "OK"
+
+make _expect tokens:List[List[Text]] state:List[Int] wanted:Text -> Text
+    found = _kind tokens state
+    if wanted == "Newline"
+        if found == "Dedent" or found == "End"
+            give "OK"
+        if found != "Newline"
+            tok = tokens[state[0]]
+            message = "Unexpected token after a complete statement: " + (token_display found) + "."
+            fail (simple_diagnostic tok[2] tok[3] "SE1003" message "Check for extra arguments, unmatched delimiters, or start the next statement on a new line.")
+    message = "Expected " + (token_display wanted) + "."
+    if wanted == ")"
+        message = "Close this expression with ')'."
+    if wanted == "]"
+        message = "Close this list with ']'."
+    if wanted == "Indent"
+        message = "This line needs to be indented by 4 spaces."
+    if wanted == "Dedent"
+        message = "This block was not closed correctly."
+    give try _expect_message tokens state wanted message
 
 make _precedence op:Text -> Int
     if op == "or"
@@ -70,14 +92,14 @@ make _prefix tokens:List[List[Text]] state:List[Int] -> Text
     if kind == "-" or kind == "not"
         tok = _advance tokens state
         rhs = try _expression tokens state 8
-        give pack_node (["Unary", tok[0], rhs, ""])
+        give pack_node (["Unary", tok[0], rhs, "", tok[2], tok[3]])
     if kind == "ask" or kind == "try"
         tok = _advance tokens state
         rhs = try _expression tokens state 9
         name = "Ask"
         if kind == "try"
             name = "Try"
-        give pack_node ([name, rhs, "", ""])
+        give pack_node ([name, rhs, "", "", tok[2], tok[3]])
     if kind == "("
         _advance tokens state
         value = try _expression tokens state 1
@@ -126,9 +148,10 @@ make _prefix tokens:List[List[Text]] state:List[Int] -> Text
         give pack_node ([forced, json.stringify items, "", ""])
     if kind in ["Integer", "Number", "Duration", "String", "true", "false", "Identifier"]
         tok = _advance tokens state
-        give pack_node (["Atom", tok[0], tok[1], ""])
+        give pack_node (["Atom", tok[0], tok[1], "", tok[2], tok[3]])
     tok = tokens[state[0]]
-    fail "Expected SE expression, got " + kind + " at line " + tok[2]
+    message = "I expected a value here, but found " + (token_display kind) + "."
+    fail (simple_diagnostic tok[2] tok[3] "SE1002" message "Supply a number, Text, variable, function call or another valid expression.")
 
 make _postfix tokens:List[List[Text]] state:List[Int] start:Text -> Text
     left = start
@@ -140,7 +163,8 @@ make _postfix tokens:List[List[Text]] state:List[Int] start:Text -> Text
             member = _advance tokens state
             if member[0] != "Identifier" and member[0] != "map" and member[0] != "match"
                 fail "Expected member name after '.'"
-            left = pack_node (["Member", left, member[1], ""])
+            owner_node = _node left
+            left = pack_node (["Member", left, member[1], "", node_line owner_node, node_column owner_node])
         else if kind == "["
             # Uppercase SE type names (Box[Int]) are specialization, not indexing.
             base_node = _node left
@@ -218,18 +242,18 @@ make _expression tokens:List[List[Text]] state:List[Int] minimum:Int -> Text
                         right = try _expression tokens state min_right
                         arg = pack_node (["Binary", op, arg, right])
             arguments.add arg
-        left = pack_node (["Call", left, json.stringify arguments, ""])
+        left = pack_node (["Call", left, json.stringify arguments, "", node_line first_node, node_column first_node])
     while true
         op = _kind tokens state
         precedence = _precedence op
         if precedence == 0 or precedence < minimum
             give left
-        _advance tokens state
+        operator_token = _advance tokens state
         next_minimum = precedence + 1
         if op == "**"
             next_minimum = precedence
         right = try _expression tokens state next_minimum
-        left = pack_node (["Binary", op, left, right])
+        left = pack_node (["Binary", op, left, right, operator_token[2], operator_token[3]])
     give left
 
 make _block tokens:List[List[Text]] state:List[Int] nested:Bool -> List[Text]
@@ -251,11 +275,26 @@ make _block tokens:List[List[Text]] state:List[Int] nested:Bool -> List[Text]
     give statements
 
 make _body tokens:List[List[Text]] state:List[Int] -> List[Text]
-    try _expect tokens state "Newline"
+    try _expect_message tokens state "Newline" "Start the block on the next line."
     while _kind tokens state == "Newline"
         _advance tokens state
-    try _expect tokens state "Indent"
+    try _expect_message tokens state "Indent" "This line needs to be indented by 4 spaces."
     give try _block tokens state true
+
+# Track lexical loop depth separately from the token cursor. Function and
+# browser event bodies must never inherit a surrounding loop's jump targets.
+make _loop_body tokens:List[List[Text]] state:List[Int] -> List[Text]
+    state[1] += 1
+    body = try _body tokens state
+    state[1] -= 1
+    give body
+
+make _isolated_body tokens:List[List[Text]] state:List[Int] -> List[Text]
+    saved_depth = state[1]
+    state[1] = 0
+    body = try _body tokens state
+    state[1] = saved_depth
+    give body
 
 # Parse a complete elif chain recursively so each branch has one AST shape.
 make _elif_chain tokens:List[List[Text]] state:List[Int] -> Text
@@ -343,7 +382,7 @@ make _web_section tokens:List[List[Text]] state:List[Int] section:Text -> Text
                 event = _advance tokens state
                 if not (event[0] in ["Identifier", "String"])
                     fail "Expected an event name after when."
-                body = try _body tokens state
+                body = try _isolated_body tokens state
                 items.add (json.stringify (["WebEvent", event[1], try pack_block body, ""]))
             else if word[1] == "native"
                 expression = try _expression tokens state 1
@@ -359,6 +398,23 @@ make _statement tokens:List[List[Text]] state:List[Int] -> Text
     if kind == "Identifier"
         token = tokens[state[0]]
         following = tokens[state[0] + 1]
+        if token[1] == "read" and following[0] == "Identifier"
+            after_name = tokens[state[0] + 2]
+            if after_name[0] in [":", "["]
+                _advance tokens state
+                input_name = _advance tokens state
+                length = ""
+                if _kind tokens state == "["
+                    _advance tokens state
+                    length = try _expression tokens state 1
+                    try _expect tokens state "]"
+                try _expect tokens state ":"
+                input_type = _advance tokens state
+                if not (input_type[1] in ["Int", "Num", "Text", "Bool"])
+                    fail "read supports Int, Num, Text, and Bool."
+                try _expect tokens state "Newline"
+                value = pack_node (["ReadValue", input_type[1], length, input_name[1]])
+                give json.stringify (["Assign", input_name[1], value, "", input_name[2], input_name[3]])
         if token[1] in ["html", "css", "style", "js"] and following[0] == "Newline"
             _advance tokens state
             give try _web_section tokens state token[1]
@@ -372,11 +428,17 @@ make _statement tokens:List[List[Text]] state:List[Int] -> Text
                 route = try _expression tokens state 1
                 body = try _body tokens state
                 give json.stringify (["Page", route, try pack_block body, ""])
+    if kind == "break" or kind == "continue"
+        token = _advance tokens state
+        if state[1] == 0
+            fail (simple_diagnostic token[2] token[3] "SE000" (kind + " can only be used inside a loop.") "")
+        try _expect tokens state "Newline"
+        give json.stringify ([kind, "", "", ""])
     if kind == "say" or kind == "give" or kind == "fail"
-        _advance tokens state
+        keyword = _advance tokens state
         expr = try _expression tokens state 1
         try _expect tokens state "Newline"
-        give json.stringify ([kind, "", expr, ""])
+        give json.stringify ([kind, "", expr, "", keyword[2], keyword[3]])
     if kind == "if"
         _advance tokens state
         condition = try _expression tokens state 1
@@ -499,7 +561,7 @@ make _statement tokens:List[List[Text]] state:List[Int] -> Text
     if kind == "while" or kind == "repeat"
         _advance tokens state
         condition = try _expression tokens state 1
-        body = try _body tokens state
+        body = try _loop_body tokens state
         give json.stringify ([kind, condition, try pack_block body, ""])
     if kind == "for"
         _advance tokens state
@@ -512,7 +574,7 @@ make _statement tokens:List[List[Text]] state:List[Int] -> Text
             second_name = token[1]
         try _expect tokens state "in"
         iterable = try _expression tokens state 1
-        body = try _body tokens state
+        body = try _loop_body tokens state
         if second_name != ""
             give json.stringify (["ForPairs", name[1], second_name, iterable, try pack_block body])
         give json.stringify (["For", name[1], iterable, try pack_block body])
@@ -544,13 +606,13 @@ make _statement tokens:List[List[Text]] state:List[Int] -> Text
             if _kind tokens state == ":"
                 _advance tokens state
                 annotation = try _type_ref tokens state
-            params.add (json.stringify ([param[1], annotation]))
+            params.add (json.stringify ([param[1], annotation, param[2], param[3]]))
         return_type = "Unknown"
         if _kind tokens state == "->"
             _advance tokens state
             return_type = try _type_ref tokens state
-        body = try _body tokens state
-        give json.stringify (["Make", name[1], json.stringify params, try pack_block body, return_type, json.stringify generics])
+        body = try _isolated_body tokens state
+        give json.stringify (["Make", name[1], json.stringify params, try pack_block body, return_type, json.stringify generics, name[2], name[3]])
     if kind == "ask"
         next_token = tokens[state[0] + 1]
         if next_token[0] == "Identifier"
@@ -579,7 +641,13 @@ make _statement tokens:List[List[Text]] state:List[Int] -> Text
     if kind == "Identifier" or kind == "("
         saved = state[0]
         target_expr = try _expression tokens state 9
+        annotation = ""
+        if _kind tokens state == ":"
+            _advance tokens state
+            annotation = try _type_ref tokens state
         op = _kind tokens state
+        if annotation != "" and op != "="
+            fail "A typed, sized List must be initialized with []."
         if op in ["=", "+=", "-=", "*=", "/=", "%="]
             _advance tokens state
             expr = try _expression tokens state 1
@@ -614,10 +682,35 @@ make _statement tokens:List[List[Text]] state:List[Int] -> Text
                     binary_op = "%"
                 expr = json.stringify (["Binary", binary_op, target_expr, expr])
             target = _node target_expr
+            if target[0] == "Index" and op == "="
+                rhs = _node expr
+                if rhs[0] == "List" and (_node rhs[1]).len == 0
+                    sizes = []
+                    cursor = target
+                    while cursor[0] == "Index"
+                        sizes.add cursor[2]
+                        cursor = _node cursor[1]
+                    if cursor[0] == "Atom" and cursor[1] == "Identifier"
+                        if initializer.len > 0
+                            fail "A sized List cannot have an initializer block."
+                        element = annotation
+                        if element == ""
+                            element = "Int"
+                        if not (element in ["Int", "Num", "Text", "Bool"])
+                            fail "A sized List element type must be Int, Num, Text, or Bool."
+                        dimensions = []
+                        dimension_index = sizes.len - 1
+                        while dimension_index >= 0
+                            dimensions.add sizes[dimension_index]
+                            dimension_index -= 1
+                        allocation = pack_node (["SizedList", element, json.stringify dimensions, ""])
+                        give json.stringify (["Assign", cursor[2], allocation, "", cursor[4], cursor[5]])
+            if annotation != ""
+                fail "A typed, sized List must be initialized with []."
             if target[0] == "Atom" and target[1] == "Identifier"
                 if initializer.len > 0
-                    give json.stringify (["AssignInit", target[2], expr, json.stringify initializer])
-                give json.stringify (["Assign", target[2], expr, ""])
+                    give json.stringify (["AssignInit", target[2], expr, json.stringify initializer, target[4], target[5]])
+                give json.stringify (["Assign", target[2], expr, "", target[4], target[5]])
             if target[0] == "Index"
                 give json.stringify (["AssignIndex", target[1], target[2], expr])
             if target[0] == "Member"
@@ -629,7 +722,7 @@ make _statement tokens:List[List[Text]] state:List[Int] -> Text
     give json.stringify (["ExprStmt", "", expr, ""])
 
 make parse_tokens tokens:List[List[Text]] -> List[Text]
-    state = [0]
+    state = [0, 0]
     give try _block tokens state false
 
 make parse source:Text -> List[Text]

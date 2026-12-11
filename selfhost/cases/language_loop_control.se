@@ -1,0 +1,45 @@
+total = 0
+for i in 1..6
+    if i == 2
+        continue
+    if i == 5
+        break
+    total += i
+say total
+n = 0
+while n < 6
+    n += 1
+    if n == 2
+        continue
+    if n == 4
+        break
+    say n
+k = 0
+repeat 6
+    k += 1
+    if k == 2
+        continue
+    if k == 4
+        break
+    say k
+for outer in 1..3
+    for inner in 1..4
+        if inner == 2
+            continue
+        if inner == 3
+            break
+        say outer * 10 + inner
+pairs = ["A": 2, "B": 4, "C": 6]
+for key value in pairs
+    if key == "A"
+        continue
+    if key == "C"
+        break
+    say value
+make loop_local -> Int
+    count = 0
+    repeat 3
+        count += 1
+        break
+    give count
+say loop_local

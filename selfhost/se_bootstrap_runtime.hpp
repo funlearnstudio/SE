@@ -186,6 +186,9 @@ inline SETime se_time_from_unix(std::int64_t value){
 inline std::int64_t se_time_unix(const SETime& value){
   return static_cast<std::int64_t>(std::chrono::system_clock::to_time_t(value.point));
 }
+inline double se_time_unix_precise(const SETime& value){
+  return std::chrono::duration<double>(value.point.time_since_epoch()).count();
+}
 inline std::ostream& operator<<(std::ostream& out,const SEDuration& d){
   return out<<d.milliseconds<<"ms";
 }
@@ -357,6 +360,43 @@ inline double se_num(const std::string& v) {
 }
 template<class T> inline double se_num(const T& v) {return static_cast<double>(v);}
 inline double se_num(const SEAny& v){if(auto p=std::get_if<std::int64_t>(&v))return static_cast<double>(*p);if(auto p=std::get_if<double>(&v))return *p;if(auto p=std::get_if<bool>(&v))return *p?1.0:0.0;if(auto p=std::get_if<std::string>(&v))return se_num(*p);throw std::runtime_error("Cannot convert dynamic value to Num.");}
+
+// Contest input and fixed-size arrays use the same checked limits as production.
+template<class T> T se_read_value(const std::string& name) {
+  std::string token;
+  if(!(std::cin>>token))throw std::runtime_error("read: unexpected end of standard input for '"+name+"'.");
+  if constexpr(std::is_same_v<T,std::string>)return token;
+  else if constexpr(std::is_same_v<T,bool>)return se_bool(token);
+  else if constexpr(std::is_same_v<T,std::int64_t>)return se_int(token);
+  else return se_num(token);
+}
+template<class T> SEList<T> se_read_list(std::int64_t count,const std::string& name) {
+  if(count<0||count>1000000)throw std::runtime_error("read array length must be between 0 and 1000000.");
+  SEList<T> result;
+  for(std::int64_t i=0;i<count;++i)result.push_back(se_read_value<T>(name));
+  return result;
+}
+template<class T,std::size_t Level=0,std::size_t N>
+auto se_sized_build(const std::array<std::int64_t,N>& dimensions) {
+  if constexpr(Level==N)return T{};
+  else {
+    using Child=decltype(se_sized_build<T,Level+1>(dimensions));
+    SEList<Child> result;
+    for(std::int64_t i=0;i<dimensions[Level];++i)result.push_back(se_sized_build<T,Level+1>(dimensions));
+    return result;
+  }
+}
+template<class T,std::size_t N>
+auto se_sized_list(const std::array<std::int64_t,N>& dimensions) {
+  std::int64_t total=0,layer=1;
+  for(auto n:dimensions){
+    if(n<0||n>1000000||(layer&&n>1000000/layer))throw std::runtime_error("Invalid sized List dimensions.");
+    layer*=n;total+=layer;
+    if(total>1000000)throw std::runtime_error("A sized List exceeds 1000000 slots.");
+  }
+  return se_sized_build<T>(dimensions);
+}
+
 // SE char(codepoint): encode a Unicode scalar as UTF-8.
 inline std::string se_char(std::int64_t value) {
   if(value<0 || value>0x10ffff || (value>=0xd800 && value<=0xdfff))
@@ -853,12 +893,16 @@ inline std::string se_help_text(const SEFile&){return "members: help, read, writ
 template<class T> inline std::string se_help_text(const T&){return "members: help";}
 inline void se_test_ok(bool value){if(!value)throw std::runtime_error("test.ok failed");}
 template<class A,class B> inline void se_test_equal(const A& actual,const B& expected){
-  if constexpr(requires { actual==expected; }){
+  if constexpr(std::is_same_v<std::decay_t<A>,SEAny>||std::is_same_v<std::decay_t<B>,SEAny>){
+    if(!(SEAny(actual)==SEAny(expected)))throw std::runtime_error("test.equal failed");
+  }else if constexpr(requires { actual==expected; }){
     if(!(actual==expected))throw std::runtime_error("test.equal failed");
   }else throw std::runtime_error("test.equal does not support these value types");
 }
 template<class A,class B> inline void se_test_not_equal(const A& actual,const B& expected){
-  if constexpr(requires { actual==expected; }){
+  if constexpr(std::is_same_v<std::decay_t<A>,SEAny>||std::is_same_v<std::decay_t<B>,SEAny>){
+    if(SEAny(actual)==SEAny(expected))throw std::runtime_error("test.not_equal failed");
+  }else if constexpr(requires { actual==expected; }){
     if(actual==expected)throw std::runtime_error("test.not_equal failed");
   }else throw std::runtime_error("test.not_equal does not support these value types");
 }
@@ -962,6 +1006,27 @@ template<class T> inline bool se_remove_item(SEMap<T>& values,const std::string&
   return false;
 }
 
+
+// Dynamic numeric values must be checked at module boundaries, not converted
+// globally. Match the production math module: Int and Num only for real
+// operations, Int only for integer operations. Preserve typed fast paths.
+template<class T> inline double se_math_number(const T& value,const char* operation){
+  if constexpr(std::is_same_v<std::decay_t<T>,SEAny>){
+    if(auto x=std::get_if<double>(&value))return *x;
+    if(auto x=std::get_if<std::int64_t>(&value))return static_cast<double>(*x);
+    throw std::runtime_error(std::string(operation)+" needs a number.");
+  }else if constexpr(std::is_arithmetic_v<std::decay_t<T>>&&!std::is_same_v<std::decay_t<T>,bool>){
+    return static_cast<double>(value);
+  }else throw std::runtime_error(std::string(operation)+" needs a number.");
+}
+template<class T> inline std::int64_t se_math_integer(const T& value,const char* operation){
+  if constexpr(std::is_same_v<std::decay_t<T>,SEAny>){
+    if(auto x=std::get_if<std::int64_t>(&value))return *x;
+    throw std::runtime_error(std::string(operation)+" needs Int.");
+  }else if constexpr(std::is_integral_v<std::decay_t<T>>&&!std::is_same_v<std::decay_t<T>,bool>){
+    return static_cast<std::int64_t>(value);
+  }else throw std::runtime_error(std::string(operation)+" needs Int.");
+}
 // Math API ported from src/runtime/ecosystem.cpp.
 inline double se_math_cbrt(double x){return std::cbrt(x);}
 inline double se_math_abs(double x){return std::fabs(x);}
@@ -1001,9 +1066,9 @@ inline double se_math_nextafter(double x,double y){return std::nextafter(x,y);}
 inline double se_math_sqrt(double x){if(x<0)throw std::runtime_error("math.sqrt needs a non-negative number.");return std::sqrt(x);}
 inline double se_math_degrees(double x){return x*180.0/std::numbers::pi_v<double>;}
 inline double se_math_radians(double x){return x*std::numbers::pi_v<double>/180.0;}
-template<class... X> double se_math_hypot(X... x){return std::sqrt(((static_cast<double>(x)*static_cast<double>(x))+...));}
-template<class... X> double se_math_min(X... x){return std::min({static_cast<double>(x)...});}
-template<class... X> double se_math_max(X... x){return std::max({static_cast<double>(x)...});}
+template<class... X> double se_math_hypot(X... x){return std::sqrt(((se_math_number(x,"math.hypot")*se_math_number(x,"math.hypot"))+...));}
+template<class... X> double se_math_min(X... x){return std::min({se_math_number(x,"math.min")...});}
+template<class... X> double se_math_max(X... x){return std::max({se_math_number(x,"math.max")...});}
 inline double se_math_clamp(double x,double lo,double hi){if(lo>hi)throw std::runtime_error("math.clamp needs min <= max.");return std::clamp(x,lo,hi);}
 inline double se_math_lerp(double x,double y,double t){return x+(y-x)*t;}
 inline double se_math_map_range(double x,double a,double b,double c,double d){if(a==b)throw std::runtime_error("math.map_range input range cannot have zero width.");return c+(x-a)*(d-c)/(b-a);}
@@ -1011,11 +1076,108 @@ inline std::int64_t se_math_sign(double x){return (x>0)-(x<0);}
 inline bool se_math_isfinite(double x){return std::isfinite(x);}
 inline bool se_math_isinf(double x){return std::isinf(x);}
 inline bool se_math_isnan(double x){return std::isnan(x);}
-template<class... X> std::int64_t se_math_gcd(std::int64_t x,X... rest){((x=std::gcd(x,static_cast<std::int64_t>(rest))),...);return x;}
-template<class... X> std::int64_t se_math_lcm(std::int64_t x,X... rest){((x=std::lcm(x,static_cast<std::int64_t>(rest))),...);return x;}
+template<class X,class... Y> std::int64_t se_math_gcd(X first,Y... rest){auto x=se_math_integer(first,"math.gcd");((x=std::gcd(x,se_math_integer(rest,"math.gcd"))),...);return x;}
+template<class X,class... Y> std::int64_t se_math_lcm(X first,Y... rest){auto x=se_math_integer(first,"math.lcm");((x=std::lcm(x,se_math_integer(rest,"math.lcm"))),...);return x;}
 inline std::int64_t se_math_factorial(std::int64_t n){if(n<0||n>20)throw std::runtime_error("math.factorial needs 0 <= n <= 20.");std::int64_t r=1;for(std::int64_t i=2;i<=n;++i)r*=i;return r;}
 inline std::int64_t se_math_perm(std::int64_t n,std::int64_t k){if(k<0||n<0||k>n||n>20)throw std::runtime_error("math.perm needs 0 <= k <= n <= 20.");std::int64_t r=1;for(std::int64_t i=0;i<k;++i)r*=n-i;return r;}
 inline std::int64_t se_math_comb(std::int64_t n,std::int64_t k){if(k<0||n<0||k>n)throw std::runtime_error("math.comb needs 0 <= k <= n.");k=std::min(k,n-k);std::int64_t r=1;for(std::int64_t i=1;i<=k;++i){auto a=n-k+i,b=i;auto g=std::gcd(a,b);a/=g;b/=g;g=std::gcd(r,b);r/=g;b/=g;if(b!=1||r>std::numeric_limits<std::int64_t>::max()/a)throw std::runtime_error("math.comb Int overflow");r*=a;}return r;}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_cbrt(const T0& x){return se_math_cbrt(se_math_number(x,"math.cbrt"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_abs(const T0& x){return se_math_abs(se_math_number(x,"math.abs"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_floor(const T0& x){return se_math_floor(se_math_number(x,"math.floor"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_ceil(const T0& x){return se_math_ceil(se_math_number(x,"math.ceil"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_round(const T0& x){return se_math_round(se_math_number(x,"math.round"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_trunc(const T0& x){return se_math_trunc(se_math_number(x,"math.trunc"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_sin(const T0& x){return se_math_sin(se_math_number(x,"math.sin"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_cos(const T0& x){return se_math_cos(se_math_number(x,"math.cos"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_tan(const T0& x){return se_math_tan(se_math_number(x,"math.tan"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_asin(const T0& x){return se_math_asin(se_math_number(x,"math.asin"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_acos(const T0& x){return se_math_acos(se_math_number(x,"math.acos"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_atan(const T0& x){return se_math_atan(se_math_number(x,"math.atan"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_sinh(const T0& x){return se_math_sinh(se_math_number(x,"math.sinh"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_cosh(const T0& x){return se_math_cosh(se_math_number(x,"math.cosh"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_tanh(const T0& x){return se_math_tanh(se_math_number(x,"math.tanh"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_asinh(const T0& x){return se_math_asinh(se_math_number(x,"math.asinh"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_acosh(const T0& x){return se_math_acosh(se_math_number(x,"math.acosh"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_atanh(const T0& x){return se_math_atanh(se_math_number(x,"math.atanh"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_exp(const T0& x){return se_math_exp(se_math_number(x,"math.exp"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_exp2(const T0& x){return se_math_exp2(se_math_number(x,"math.exp2"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_expm1(const T0& x){return se_math_expm1(se_math_number(x,"math.expm1"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_log(const T0& x){return se_math_log(se_math_number(x,"math.log"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_log10(const T0& x){return se_math_log10(se_math_number(x,"math.log10"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_log2(const T0& x){return se_math_log2(se_math_number(x,"math.log2"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_log1p(const T0& x){return se_math_log1p(se_math_number(x,"math.log1p"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_gamma(const T0& x){return se_math_gamma(se_math_number(x,"math.gamma"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_lgamma(const T0& x){return se_math_lgamma(se_math_number(x,"math.lgamma"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_erf(const T0& x){return se_math_erf(se_math_number(x,"math.erf"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_erfc(const T0& x){return se_math_erfc(se_math_number(x,"math.erfc"));}
+template<class T0,class T1> requires (std::is_same_v<std::decay_t<T0>,SEAny> || std::is_same_v<std::decay_t<T1>,SEAny>)
+inline double se_math_pow(const T0& x,const T1& y){return se_math_pow(se_math_number(x,"math.pow"),se_math_number(y,"math.pow"));}
+template<class T0,class T1> requires (std::is_same_v<std::decay_t<T0>,SEAny> || std::is_same_v<std::decay_t<T1>,SEAny>)
+inline double se_math_atan2(const T0& x,const T1& y){return se_math_atan2(se_math_number(x,"math.atan2"),se_math_number(y,"math.atan2"));}
+template<class T0,class T1> requires (std::is_same_v<std::decay_t<T0>,SEAny> || std::is_same_v<std::decay_t<T1>,SEAny>)
+inline double se_math_fmod(const T0& x,const T1& y){return se_math_fmod(se_math_number(x,"math.fmod"),se_math_number(y,"math.fmod"));}
+template<class T0,class T1> requires (std::is_same_v<std::decay_t<T0>,SEAny> || std::is_same_v<std::decay_t<T1>,SEAny>)
+inline double se_math_remainder(const T0& x,const T1& y){return se_math_remainder(se_math_number(x,"math.remainder"),se_math_number(y,"math.remainder"));}
+template<class T0,class T1> requires (std::is_same_v<std::decay_t<T0>,SEAny> || std::is_same_v<std::decay_t<T1>,SEAny>)
+inline double se_math_copysign(const T0& x,const T1& y){return se_math_copysign(se_math_number(x,"math.copysign"),se_math_number(y,"math.copysign"));}
+template<class T0,class T1> requires (std::is_same_v<std::decay_t<T0>,SEAny> || std::is_same_v<std::decay_t<T1>,SEAny>)
+inline double se_math_nextafter(const T0& x,const T1& y){return se_math_nextafter(se_math_number(x,"math.nextafter"),se_math_number(y,"math.nextafter"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_sqrt(const T0& x){return se_math_sqrt(se_math_number(x,"math.sqrt"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_degrees(const T0& x){return se_math_degrees(se_math_number(x,"math.degrees"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline double se_math_radians(const T0& x){return se_math_radians(se_math_number(x,"math.radians"));}
+template<class T0,class T1,class T2> requires (std::is_same_v<std::decay_t<T0>,SEAny> || std::is_same_v<std::decay_t<T1>,SEAny> || std::is_same_v<std::decay_t<T2>,SEAny>)
+inline double se_math_clamp(const T0& x,const T1& lo,const T2& hi){return se_math_clamp(se_math_number(x,"math.clamp"),se_math_number(lo,"math.clamp"),se_math_number(hi,"math.clamp"));}
+template<class T0,class T1,class T2> requires (std::is_same_v<std::decay_t<T0>,SEAny> || std::is_same_v<std::decay_t<T1>,SEAny> || std::is_same_v<std::decay_t<T2>,SEAny>)
+inline double se_math_lerp(const T0& x,const T1& y,const T2& t){return se_math_lerp(se_math_number(x,"math.lerp"),se_math_number(y,"math.lerp"),se_math_number(t,"math.lerp"));}
+template<class T0,class T1,class T2,class T3,class T4> requires (std::is_same_v<std::decay_t<T0>,SEAny> || std::is_same_v<std::decay_t<T1>,SEAny> || std::is_same_v<std::decay_t<T2>,SEAny> || std::is_same_v<std::decay_t<T3>,SEAny> || std::is_same_v<std::decay_t<T4>,SEAny>)
+inline double se_math_map_range(const T0& x,const T1& a,const T2& b,const T3& c,const T4& d){return se_math_map_range(se_math_number(x,"math.map_range"),se_math_number(a,"math.map_range"),se_math_number(b,"math.map_range"),se_math_number(c,"math.map_range"),se_math_number(d,"math.map_range"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline std::int64_t se_math_sign(const T0& x){return se_math_sign(se_math_number(x,"math.sign"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline bool se_math_isfinite(const T0& x){return se_math_isfinite(se_math_number(x,"math.isfinite"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline bool se_math_isinf(const T0& x){return se_math_isinf(se_math_number(x,"math.isinf"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline bool se_math_isnan(const T0& x){return se_math_isnan(se_math_number(x,"math.isnan"));}
+template<class T0> requires (std::is_same_v<std::decay_t<T0>,SEAny>)
+inline std::int64_t se_math_factorial(const T0& n){return se_math_factorial(se_math_integer(n,"math.factorial"));}
+template<class T0,class T1> requires (std::is_same_v<std::decay_t<T0>,SEAny> || std::is_same_v<std::decay_t<T1>,SEAny>)
+inline std::int64_t se_math_perm(const T0& n,const T1& k){return se_math_perm(se_math_integer(n,"math.perm"),se_math_integer(k,"math.perm"));}
+template<class T0,class T1> requires (std::is_same_v<std::decay_t<T0>,SEAny> || std::is_same_v<std::decay_t<T1>,SEAny>)
+inline std::int64_t se_math_comb(const T0& n,const T1& k){return se_math_comb(se_math_integer(n,"math.comb"),se_math_integer(k,"math.comb"));}
+
 template<class T> double se_math_sum(const SEList<T>& x){if(x.empty())throw std::runtime_error("math statistics need a non-empty List.");double r=0;for(auto v:x)r+=static_cast<double>(v);return r;}
 template<class T> double se_math_mean(const SEList<T>& x){return se_math_sum(x)/x.size();}
 template<class T> double se_math_median(SEList<T> x){if(x.empty())throw std::runtime_error("math statistics need a non-empty List.");x=x.clone();std::sort(x.begin(),x.end());auto n=x.size();return n%2?static_cast<double>(x[n/2]):(static_cast<double>(x[n/2-1])+static_cast<double>(x[n/2]))/2;}
@@ -1124,12 +1286,15 @@ template<class F, class T> auto se_function_reduce(F function, const SEList<T>& 
   return state;
 }
 
+#ifndef SE_BOOTSTRAP_WEB_ONLY
 #include "se_native_runtime.hpp"
+#endif
 
 template<class T> auto se_function_pipe(T value){return value;}
 template<class T,class F,class... Rest> auto se_function_pipe(T value,F first,Rest... rest){return se_function_pipe(first(std::move(value)),std::move(rest)...);}
 
 #include "se_dynamic_runtime.hpp"
+#ifndef SE_BOOTSTRAP_WEB_ONLY
 #include "se_iter_runtime.hpp"
 #include "se_encoding_runtime.hpp"
 #include "se_config_runtime.hpp"
@@ -1146,11 +1311,16 @@ template<class T,class F,class... Rest> auto se_function_pipe(T value,F first,Re
 #include "se_net_runtime.hpp"
 #include "se_web_runtime.hpp"
 #include "se_model_runtime.hpp"
+#ifndef SE_BOOTSTRAP_NO_SCIENCE
+#include "se_science_runtime.hpp"
+#endif
 #include "se_json_value_runtime.hpp"
 #include "se_format_runtime.hpp"
 #include "se_tooling_runtime.hpp"
 #include "se_router_runtime.hpp"
 #include "se_game_runtime.hpp"
+#endif
+#include "se_diagnostic_runtime.hpp"
 inline bool se_contains(const SEAny& value,const std::string& needle){
   if(auto text=std::get_if<std::string>(&value))return text->find(needle)!=std::string::npos;
   return se_contains(value,SEAny(needle));

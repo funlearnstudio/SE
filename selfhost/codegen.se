@@ -6,6 +6,7 @@ use ast_codec
 use type_model
 use typechecker
 use symbol_table
+use science_api
 
 make _node encoded:Text -> List[Text]
     give unpack_node encoded
@@ -123,7 +124,15 @@ make _emit_template encoded:Text -> Text
         give ""
     give "template <" + result + ">\n"
 
-# Keep SE identifiers distinct from reserved C++20 tokens.
+# All user variable/function/constructor bindings occupy a disjoint C++
+# naming domain. Escape underscores to keep the mapping injective without
+# producing implementation-reserved double underscores, even for internal
+# module-qualified names. Member names retain the runtime ABI below.
+make _cpp_binding name:Text -> Text
+    escaped = text.replace name "Z" "ZZ"
+    give "se_user_" + (text.replace escaped "_" "Zu")
+
+# Keep SE member identifiers distinct from reserved C++20 tokens.
 make _cpp_identifier name:Text -> Text
     if text.starts name "__se_"
         give "se_user_" + name
@@ -146,7 +155,7 @@ make _callback_arguments encoded:Text -> Text
     for item in args
         node = _node item
         if first and node[0] == "Atom" and node[1] == "Identifier"
-            parts.add ("std::ref(" + (_cpp_identifier node[2]) + ")")
+            parts.add ("std::ref(" + (_cpp_binding node[2]) + ")")
         else
             parts.add (try _emit_expr item)
         first = false
@@ -160,7 +169,7 @@ make _last_callback_arguments encoded:Text -> Text
     for item in args
         node = _node item
         if index == last and node[0] == "Atom" and node[1] == "Identifier"
-            parts.add ("std::ref(" + (_cpp_identifier node[2]) + ")")
+            parts.add ("std::ref(" + (_cpp_binding node[2]) + ")")
         else
             parts.add (try _emit_expr item)
         index += 1
@@ -173,7 +182,7 @@ make _pipe_arguments encoded:Text -> Text
     for item in args
         node = _node item
         if not first and node[0] == "Atom" and node[1] == "Identifier"
-            parts.add ("std::ref(" + (_cpp_identifier node[2]) + ")")
+            parts.add ("std::ref(" + (_cpp_binding node[2]) + ")")
         else
             parts.add (try _emit_expr item)
         first = false
@@ -187,7 +196,7 @@ make _match_arguments encoded:Text -> Text
         node = _node item
         callback = index > 0 and (index % 2 == 0 or index == args.len - 1)
         if callback and node[0] == "Atom" and node[1] == "Identifier"
-            parts.add ("std::ref(" + (_cpp_identifier node[2]) + ")")
+            parts.add ("std::ref(" + (_cpp_binding node[2]) + ")")
         else
             parts.add (try _emit_expr item)
         index += 1
@@ -201,7 +210,7 @@ make _ordered_apply function:Text arguments:Text -> Text
 make _has_side_effect encoded:Text -> Bool
     node = _node encoded
     kind = node[0]
-    if kind == "Call" or kind == "Ask" or kind == "Try"
+    if kind in ["Call", "Ask", "Try", "ReadValue", "SizedList"]
         give true
     if kind == "Unary"
         give try _has_side_effect node[2]
@@ -260,13 +269,20 @@ make _emit_call encoded:Text -> Text
             give try _apply_or_direct "se_append" generated node[2]
         if name == "open"
             give try _apply_or_direct "se_file_open" generated node[2]
-        cpp_name = _cpp_identifier name
+        cpp_name = _cpp_binding name
         give try _apply_or_direct cpp_name generated node[2]
     if target[0] == "Member"
         owner = _node target[1]
         method = target[2]
         if owner[0] == "Atom" and owner[1] == "Identifier"
             module = owner[2]
+            signature = science_signature module method
+            if signature.len > 0
+                cpp_type = try _ctype signature[0]
+                arguments = (json.stringify module) + ", " + (json.stringify method)
+                if generated != ""
+                    arguments = arguments + ", " + generated
+                give try _apply_or_direct ("se_science_call<" + cpp_type + ">") arguments node[2]
             if module == "http_server" or module == "router" or module == "web"
                 if method in ["get", "post", "put", "patch", "delete"]
                     if args.len != 2
@@ -274,7 +290,7 @@ make _emit_call encoded:Text -> Text
                     route = try _emit_expr args[0]
                     handler_node = _node args[1]
                     if handler_node[0] == "Atom" and handler_node[1] == "Identifier"
-                        handler = _cpp_identifier handler_node[2]
+                        handler = _cpp_binding handler_node[2]
                         give "se_web_" + method + "(" + route + ", [=](const std::string& __se_body)->SEAny{return " + handler + "(__se_body);})"
                     fail "Web route handler must be a named SE function."
                 if method == "listen"
@@ -637,6 +653,12 @@ make _emit_call encoded:Text -> Text
                     give try _apply_or_direct "se_time_from_unix" generated node[2]
                 if method == "iso"
                     give try _apply_or_direct "se_time_iso" generated node[2]
+                if method == "unix_precise"
+                    give try _apply_or_direct "se_time_unix_precise" generated node[2]
+                if method == "now_iso"
+                    give "se_datetime_now()"
+                if method in ["timestamp", "from_timestamp", "format", "add_seconds"]
+                    give try _apply_or_direct ("se_datetime_" + method) generated node[2]
                 fail "Time module function not yet supported: " + method
             if module == "file"
                 if method == "read"
@@ -775,6 +797,19 @@ make _abi_type source:Text -> Text
 make _emit_expr encoded:Text -> Text
     node = _node encoded
     kind = node[0]
+    if kind == "ReadValue"
+        cpp_type = try _ctype node[1]
+        if node[2] == ""
+            give "se_read_value<" + cpp_type + ">(" + (json.stringify node[3]) + ")"
+        count = try _emit_expr node[2]
+        give "se_read_list<" + cpp_type + ">(" + count + ", " + (json.stringify node[3]) + ")"
+    if kind == "SizedList"
+        cpp_type = try _ctype node[1]
+        dimensions = _node node[2]
+        arguments = []
+        for dimension in dimensions
+            arguments.add (try _emit_expr dimension)
+        give "se_sized_list<" + cpp_type + ">(std::array<std::int64_t," + string dimensions.len + ">{" + (text.join arguments ", ") + "})"
     if kind == "NativeCall"
         types = _node node[5]
         arguments = _node node[6]
@@ -811,7 +846,7 @@ make _emit_expr encoded:Text -> Text
         if value_kind == "Identifier"
             # Production SE auto-invokes zero-argument functions referenced as
             # values. Preserve ordinary values and higher-arity callbacks.
-            give "se_implicit_call(" + (_cpp_identifier raw) + ")"
+            give "se_implicit_call(" + (_cpp_binding raw) + ")"
         if value_kind in ["Number", "true", "false"]
             give raw
         fail "Unrecognized literal: " + value_kind
@@ -909,6 +944,10 @@ make _emit_expr encoded:Text -> Text
             module = owner[2]
             if member == "help"
                 give "se_module_help(" + (json.stringify module) + ")"
+            signature = science_signature module member
+            if signature.len == 1
+                cpp_type = try _ctype signature[0]
+                give "se_science_call<" + cpp_type + ">(" + (json.stringify module) + ", " + (json.stringify member) + ")"
             if module == "math"
                 if member == "pi"
                     give "std::numbers::pi_v<double>"
@@ -927,6 +966,10 @@ make _emit_expr encoded:Text -> Text
                     give "se_cwd()"
             if module == "time" and member == "now"
                 give "se_time_now()"
+            if module == "time" and member == "now_iso"
+                give "se_datetime_now()"
+            if module == "time" and member == "timestamp"
+                give "se_datetime_timestamp()"
             if module == "datetime" and member == "now"
                 give "se_datetime_now()"
             if module == "datetime" and member == "timestamp"
@@ -1009,7 +1052,7 @@ make _emit_type encoded:Text -> Text
             typename = try _parameter_type parameter[1] parameter[0]
             if arguments != ""
                 arguments = arguments + ", "
-            cpp_parameter = _cpp_identifier parameter[0]
+            cpp_parameter = _cpp_binding parameter[0]
             arguments = arguments + typename + " " + cpp_parameter
             parameter_names.add parameter[0]
             local_names.add parameter[0]
@@ -1063,7 +1106,7 @@ make _emit_type encoded:Text -> Text
             invoke = "this->" + (_cpp_identifier method[1]) + "(" + (text.join values ", ") + ")"
             output = output + "        if(name == " + (json.stringify method[1]) + ") { if(args.size() != " + string(parameters.len) + ") throw std::runtime_error(\"Wrong dynamic method arity.\"); return se_box_call([&]()->decltype(auto){return " + invoke + ";}); }\n"
     output = output + "        throw std::runtime_error(\"Unknown or unspecialized dynamic method.\");\n    }\n"
-    cpp_type = _cpp_identifier node[1]
+    cpp_type = _cpp_binding node[1]
     output = output + "};\n"
     if generics.len == 0
         output = output + "inline auto " + cpp_type + " = [] { return SEType_" + node[1] + "{}; };\n"
@@ -1109,7 +1152,7 @@ make _contains_closure encoded:Text -> Bool
     give false
 
 make _declare_local name:Text value:Text pad:Text names:List[Text] -> Text
-    cpp_name = _cpp_identifier name
+    cpp_name = _cpp_binding name
     if "@shared" in names
         names.add ("@cell:" + name)
         cell = "__se_cell_" + cpp_name
@@ -1128,10 +1171,12 @@ make _emit_stmt encoded:Text level:Int names:List[Text] -> Text
     node = _node encoded
     kind = node[0]
     pad = _indent level
+    if kind == "break" or kind == "continue"
+        give pad + kind + ";\n"
     if kind == "Assign"
         name = node[1]
         expr = try _emit_expr node[2]
-        cpp_name = _cpp_identifier name
+        cpp_name = _cpp_binding name
         if name in names or ("@global:" + name) in names
             if not (name in names)
                 names.add name
@@ -1142,7 +1187,7 @@ make _emit_stmt encoded:Text level:Int names:List[Text] -> Text
         name = node[1]
         expr = try _emit_expr node[2]
         output = ""
-        cpp_name = _cpp_identifier name
+        cpp_name = _cpp_binding name
         if name in names or ("@global:" + name) in names
             if not (name in names)
                 names.add name
@@ -1201,12 +1246,12 @@ make _emit_stmt encoded:Text level:Int names:List[Text] -> Text
             if field[1] == "Num"
                 expr = "se_num(" + expr + ")"
             if field[0] in names
-                cpp_field = _cpp_identifier field[0]
+                cpp_field = _cpp_binding field[0]
                 output = output + pad + cpp_field + " = " + expr + ";\n"
             else
                 names.add field[0]
                 typename = try _ctype field[1]
-                cpp_field = _cpp_identifier field[0]
+                cpp_field = _cpp_binding field[0]
                 output = output + pad + typename + " " + cpp_field + " = " + expr + ";\n"
             i += 1
         give output
@@ -1220,7 +1265,7 @@ make _emit_stmt encoded:Text level:Int names:List[Text] -> Text
     if kind == "NativeLoad"
         give pad + "se_native_library(" + (json.stringify node[1]) + ", " + (json.stringify node[2]) + ");\n"
     if kind == "Use"
-        if node[1] in ["math", "text", "collections", "file", "json", "os", "random", "path", "time", "base64", "test", "statistics", "regex", "re", "uuid", "copy", "function", "functools", "async", "threading", "array", "series", "matrix", "linear", "probability", "fraction", "complex", "calculus", "units", "table", "dataset", "operator", "dynamic", "csv", "iter", "itertools", "url", "encoding", "config", "dotenv", "decimal", "datetime", "process", "subprocess", "shutil", "data", "enum", "typing", "option", "result", "match", "queue", "db", "log", "logging", "glob", "net", "http", "https", "cookie", "cors", "template", "static", "upload", "tilemap", "args", "argparse", "ml", "tensor", "web", "js", "ts", "node", "next", "game", "hash", "hashlib", "pickle", "zip", "zipfile", "socket", "sqlite", "sqlite3", "http_server", "router", "dns", "toml", "yaml", "xml", "markdown", "crypto", "jwt", "session", "auth", "email", "smtp", "imap", "ftp", "ssh", "websocket", "ai", "embedding", "video", "camera", "gui", "window", "canvas", "input", "sprite", "physics", "sound", "keyboard", "mouse", "animation", "scene", "collision", "image", "audio"]
+        if node[1] in ["numeric", "autograd", "device", "clock", "algorithm", "stats", "math", "text", "collections", "file", "json", "os", "random", "path", "time", "base64", "test", "statistics", "regex", "re", "uuid", "copy", "function", "functools", "async", "threading", "array", "series", "matrix", "linear", "probability", "fraction", "complex", "calculus", "units", "table", "dataset", "operator", "dynamic", "csv", "iter", "itertools", "url", "encoding", "config", "dotenv", "decimal", "datetime", "process", "subprocess", "shutil", "data", "enum", "typing", "option", "result", "match", "queue", "db", "log", "logging", "glob", "net", "http", "https", "cookie", "cors", "template", "static", "upload", "tilemap", "args", "argparse", "ml", "tensor", "web", "js", "ts", "node", "next", "game", "hash", "hashlib", "pickle", "zip", "zipfile", "socket", "sqlite", "sqlite3", "http_server", "router", "dns", "toml", "yaml", "xml", "markdown", "crypto", "jwt", "session", "auth", "email", "smtp", "imap", "ftp", "ssh", "websocket", "ai", "embedding", "video", "camera", "gui", "window", "canvas", "input", "sprite", "physics", "sound", "keyboard", "mouse", "animation", "scene", "collision", "image", "audio"]
             give ""
         fail "C++ bootstrap backend cannot yet import module: " + node[1]
     if kind == "TryStmt"
@@ -1232,7 +1277,7 @@ make _emit_stmt encoded:Text level:Int names:List[Text] -> Text
             error_names = _clone_names names
             error_names.add node[2]
             fallback = try _emit_block node[3] (level + 1) error_names
-            cpp_error = _cpp_identifier node[2]
+            cpp_error = _cpp_binding node[2]
             output = output + pad + "    SEError " + cpp_error + "{__se_caught.what(), se_error_kind(__se_caught)};\n"
             output = output + fallback
         else
@@ -1299,7 +1344,7 @@ make _emit_stmt encoded:Text level:Int names:List[Text] -> Text
     if kind == "For"
         scope = _clone_names names
         scope.add node[1]
-        cpp_loop = _cpp_identifier node[1]
+        cpp_loop = _cpp_binding node[1]
         declaration = _declare_local node[1] ("__se_loop_" + cpp_loop) (_indent (level + 1)) scope
         body = try _emit_block node[3] (level + 1) scope
         iterable = try _emit_expr node[2]
@@ -1327,7 +1372,7 @@ make _emit_stmt encoded:Text level:Int names:List[Text] -> Text
                 concrete = false
             if args != ""
                 args = args + ", "
-            cpp_param = _cpp_identifier param[0]
+            cpp_param = _cpp_binding param[0]
             argument_name = cpp_param
             if shared
                 argument_name = "__se_arg_" + cpp_param
@@ -1335,7 +1380,7 @@ make _emit_stmt encoded:Text level:Int names:List[Text] -> Text
             args = args + typename + " " + argument_name
             local_names.add param[0]
         result_type = try _ctype node[4]
-        cpp_function = _cpp_identifier node[1]
+        cpp_function = _cpp_binding node[1]
         if level > 0
             # Capture shared cells by value, then rebuild references inside the
             # body. Returning the callable keeps its captured environment alive.
@@ -1344,7 +1389,7 @@ make _emit_stmt encoded:Text level:Int names:List[Text] -> Text
             for name in names
                 if text.starts name "@cell:"
                     source_name = text.replace name "@cell:" ""
-                    cpp_capture = _cpp_identifier source_name
+                    cpp_capture = _cpp_binding source_name
                     cell = "__se_cell_" + cpp_capture
                     captures.add cell
                     aliases = aliases + (_indent (level + 1)) + "auto& " + cpp_capture + " = *" + cell + ";\n"
@@ -1393,11 +1438,11 @@ make _emit_prototype encoded:Text -> Text
         param = _node item
         if arguments != ""
             arguments = arguments + ", "
-        cpp_param = _cpp_identifier param[0]
+        cpp_param = _cpp_binding param[0]
         arguments = arguments + (try _parameter_type param[1] param[0]) + " " + cpp_param
     return_type = try _ctype node[4]
     header = try _emit_template encoded
-    cpp_function = _cpp_identifier node[1]
+    cpp_function = _cpp_binding node[1]
     if header != ""
         give "struct SEGeneric_" + cpp_function + " {\n" + header + return_type + " operator()(" + arguments + ") const;\n};\ninline constexpr SEGeneric_" + cpp_function + " " + cpp_function + "{};\n"
     give header + return_type + " " + cpp_function + "(" + arguments + ");\n"
@@ -1429,7 +1474,7 @@ make emit_checked_program ast:List[Text] symbols:List[List[Text]] -> Text
                 entry = lookup_symbol symbols global_name
                 if not (text.contains entry[1] "Unknown") and entry[1] != "Function"
                     names.add ("@global:" + global_name)
-                    cpp_global = _cpp_identifier global_name
+                    cpp_global = _cpp_binding global_name
                     global_parts.add ("SEGlobal<" + (try _ctype entry[1]) + "> " + cpp_global + ";\n")
     # C++ needs declarations before definitions for mutual recursion and forward calls.
     for stmt in ast
@@ -1453,7 +1498,7 @@ make emit_checked_program ast:List[Text] symbols:List[List[Text]] -> Text
     prototypes = text.join prototype_parts ""
     functions = text.join function_parts ""
     body = text.join body_parts ""
-    give "#include \"se_bootstrap_runtime.hpp\"\n\n" + type_decls + globals + prototypes + "\n" + functions + "int main() {\n    try {\n" + body + "        return 0;\n    } catch (const std::exception& e) {\n        std::cerr << e.what() << '\\n';\n        return 1;\n    }\n}\n"
+    give "#include \"se_bootstrap_runtime.hpp\"\n\n" + type_decls + globals + prototypes + "\n" + functions + "int main() {\n    try {\n" + body + "        return 0;\n    } catch (const std::exception& e) {\n        se_report_exception(e);\n        return 1;\n    }\n}\n"
 
 make emit_program ast:List[Text] -> Text
     symbols = try check_program ast

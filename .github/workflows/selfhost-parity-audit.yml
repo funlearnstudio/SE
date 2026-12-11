@@ -1,0 +1,53 @@
+name: Selfhost 0.10.4 isolated parity audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [selfhost/0.10.4-parity]
+    paths:
+      - '.github/workflows/selfhost-parity-audit.yml'
+      - 'selfhost/**'
+      - 'tests/selfhost*'
+      - 'src/**'
+      - 'include/**'
+      - 'tools/*selfhost*'
+      - 'CMakeLists.txt'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and test standalone scientific runtime
+        run: |
+          c++ -std=c++20 -O0 -g0 -Iselfhost tests/selfhost_science_runtime.cpp -ldl -pthread -o /tmp/se-science
+          /tmp/se-science
+      - name: Build production Stage0
+        run: |
+          cmake -S . -B build -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target se native_test -j2
+      - name: Check SE-written compiler and frontend tests
+        run: |
+          build/se check selfhost/compiler.se
+          ctest --test-dir build -R 'cli_selfhost_(parser|typechecker|codegen)' --output-on-failure
+          python3 tests/selfhost_symbols.py build/se
+      - name: Strict independent self-compilation and differential tests (arena and direct Stage0)
+        env:
+          SE_SELFHOST_PCH: '1'
+          PYTHONUNBUFFERED: '1'
+        run: python3 tests/selfhost_stage2.py build/se
+      - name: Validate independent compiler symbols and exact public CLI parity
+        run: |
+          python3 tests/selfhost_symbols.py build/se build/se-selfhost
+          python3 tests/selfhost_cli_parity.py build/se build/se-selfhost
+      - name: Install pinned Emscripten
+        run: |
+          git clone --depth 1 --branch 3.1.64 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install 3.1.64
+          "$RUNNER_TEMP/emsdk/emsdk" activate 3.1.64
+      - name: Build and exercise independent WASM
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          bash tools/build-selfhost-web-wasm.sh se-selfhost-web-compiler.mjs
+          node tests/web-wasm.mjs se-selfhost-web-compiler.mjs

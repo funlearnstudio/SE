@@ -2,6 +2,7 @@
 # Entries: [name, type, arity, return_type]; all fields are Text.
 # Block scopes copy the visible symbol table; exports/locals cannot leak back.
 use collections
+use text
 
 make new_symbols -> List[List[Text]]
     seeded = [["", "", "", ""]]
@@ -66,3 +67,65 @@ make replace_symbol entries:List[List[Text]] record:List[Text] -> Text
             give "OK"
         i -= 1
     fail "Cannot replace unknown symbol: " + record[0]
+
+# Bounded Levenshtein distance for actionable diagnostics. Only run on errors;
+# skip unusually long names and suppress ambiguous suggestions.
+make _name_distance left:Text right:Text -> Int
+    a = text.split left ""
+    b = text.split right ""
+    previous = [0]
+    j = 1
+    while j <= b.len
+        previous.add j
+        j += 1
+    i = 1
+    while i <= a.len
+        current = [i]
+        j = 1
+        while j <= b.len
+            cost = 1
+            if a[i - 1] == b[j - 1]
+                cost = 0
+            best = previous[j] + 1
+            insertion = current[j - 1] + 1
+            replacement = previous[j - 1] + cost
+            if insertion < best
+                best = insertion
+            if replacement < best
+                best = replacement
+            current.add best
+            j += 1
+        previous = current
+        i += 1
+    give previous[b.len]
+
+make suggest_symbol entries:List[List[Text]] name:Text -> Text
+    if name.len == 0 or name.len > 64
+        give ""
+    limit = 2
+    if name.len <= 3
+        limit = 1
+    best = limit + 1
+    suggestion = ""
+    tied = false
+    for entry in entries
+        candidate = entry[0]
+        if candidate != "" and candidate.len <= 64
+            gap = candidate.len - name.len
+            if gap >= (0 - limit) and gap <= limit
+                distance = _name_distance name candidate
+                if distance < best
+                    best = distance
+                    suggestion = candidate
+                    tied = false
+                else if distance == best and candidate != suggestion
+                    tied = true
+    if tied or best > limit
+        give ""
+    give suggestion
+
+make unknown_symbol_hint entries:List[List[Text]] name:Text -> Text
+    suggestion = suggest_symbol entries name
+    if suggestion == ""
+        give " [SE2001] Check spelling and the current scope."
+    give " [SE2001] Did you mean: '" + suggestion + "'?"

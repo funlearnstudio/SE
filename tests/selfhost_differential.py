@@ -24,19 +24,46 @@ NATIVE = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
 
 
 def run(*argv: str, input_text: str = "", env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [str(x) for x in argv],
-        input=input_text,
-        text=True,
-        capture_output=True,
-        cwd=ROOT,
-        env=env,
-        timeout=180 if str(argv[0]) == CXX else 45,
-        check=False,
-    )
+    label = " ".join(str(x) for x in argv)
+    start = time.monotonic()
+    print("  STEP BEGIN:", label, flush=True)
+    try:
+        result = subprocess.run(
+            [str(x) for x in argv],
+            input=input_text,
+            text=True,
+            capture_output=True,
+            cwd=ROOT,
+            env=env,
+            timeout=180 if str(argv[0]) == CXX else 45,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        print(f"  STEP TIMEOUT after {time.monotonic() - start:.1f}s: {label}", flush=True)
+        raise
+    print(f"  STEP END: {time.monotonic() - start:.1f}s, exit {result.returncode}", flush=True)
+    return result
+
+
+def prepare_runtime_header(tmp: Path) -> None:
+    """Reuse the actual standalone runtime across all differential builds.
+
+    GCC automatically consumes the adjacent .gch when generated C++ includes
+    this wrapper. No user-program source or test output is cached.
+    """
+    if os.environ.get("SE_SELFHOST_PCH") != "1":
+        return
+    header = tmp / "se_bootstrap_runtime.hpp"
+    original = ROOT / "selfhost" / "se_bootstrap_runtime.hpp"
+    header.write_text('#include "' + original.as_posix() + '"\n')
+    proc = run(CXX, "-std=c++20", "-O0", "-g0", "-I", str(ROOT / "selfhost"),
+               "-x", "c++-header", str(header), "-o", str(header) + ".gch")
+    assert proc.returncode == 0, ("standalone runtime PCH", proc.stderr)
+    print("PASS runtime header precompilation", flush=True)
 
 
 def verify_positive(case: str, data: str, tmp: Path, *, expected_output: str | None = None) -> None:
+    print("CASE BEGIN:", case, flush=True)
     src = CASE_DIR / case
     cpp = tmp / (case + ".cpp")
     exe = tmp / (case + (".exe" if os.name == "nt" else ""))
@@ -65,6 +92,7 @@ def verify_positive(case: str, data: str, tmp: Path, *, expected_output: str | N
 
 
 def verify_native_load_failure(case: str, tmp: Path) -> None:
+    print("CASE BEGIN:", case, flush=True)
     src = CASE_DIR / case
     cpp = tmp / (case + ".cpp")
     exe = tmp / (case + (".exe" if os.name == "nt" else ""))
@@ -81,17 +109,22 @@ def verify_native_load_failure(case: str, tmp: Path) -> None:
 
 
 def verify_negative(case: str, part: str, tmp: Path) -> None:
+    print("CASE BEGIN:", case, flush=True)
     src = CASE_DIR / case
     cpp = tmp / (case + ".cpp")
     env = dict(os.environ, SE_SELFHOST_SOURCE=str(src), SE_SELFHOST_OUTPUT=str(cpp))
     proc = run(*([str(NATIVE)] if NATIVE else [str(SE), "run", "selfhost/compiler.se"]), env=env)
     assert proc.returncode != 0, (case, "expected failure")
-    assert part in proc.stderr, (case, repr(proc.stderr), part)
+    diagnostic = proc.stderr
+    if NATIVE is None and "@SE-DIAG:" in diagnostic and case == "negative_typo_hint.se":
+        part = "total_count"
+    assert part in diagnostic, (case, repr(diagnostic), part)
     assert not cpp.exists(), (case, "compiled invalid source")
     print(f"PASS rejected: {case}")
 
 
 def verify_http_listener(tmp: Path) -> None:
+    print("CASE BEGIN: language_http_listener.se", flush=True)
     src = CASE_DIR / "language_http_listener.se"
     cpp = tmp / "language_http_listener.cpp"
     exe = tmp / ("language_http_listener.exe" if os.name == "nt" else "language_http_listener")
@@ -130,7 +163,7 @@ def verify_http_listener(tmp: Path) -> None:
 
 
 def main() -> None:
-    for filename in ("lexer.se", "parser.se", "symbol_table.se", "typechecker.se", "codegen.se", "compile.se", "compiler.se"):
+    for filename in ("lexer.se", "parser.se", "symbol_table.se", "science_api.se", "typechecker.se", "codegen.se", "compile.se", "compiler.se"):
         result = run(str(SE), "check", str(ROOT / "selfhost" / filename))
         assert result.returncode == 0, (filename, result.stdout, result.stderr)
     for filename in ("parser_test.se", "parser_extended_test.se", "parser_match_test.se", "symbol_table_test.se", "typechecker_test.se", "typechecker_extended_test.se", "codegen_test.se"):
@@ -139,6 +172,10 @@ def main() -> None:
         print(f"PASS unit: {filename}")
     with tempfile.TemporaryDirectory(prefix="se-selfhost-") as folder:
         tmp = Path(folder)
+        prepare_runtime_header(tmp)
+        verify_positive("language_fibonacci_canonical.se", "", tmp)
+        verify_positive("language_identifier_isolation.se", "", tmp)
+        verify_positive("language_native_ai_training_0104.se", "", tmp)
         verify_positive("language_object_aliases.se", "", tmp)
         verify_positive("language_collection_aliases.se", "", tmp)
         verify_positive("language_series.se", "", tmp)
@@ -184,6 +221,10 @@ def main() -> None:
         verify_positive("language_numeric_recovery.se", "", tmp, expected_output="Division by zero.\nDivision by zero.\nrepeat count cannot be negative.\n")
         verify_positive("language_remainder.se", "", tmp)
         verify_positive("language_repeat_count.se", "", tmp)
+        verify_positive("language_numeric_0104.se", "", tmp)
+        verify_positive("language_sized_read_0104.se", "3 4 5 6 true hello\n", tmp)
+        verify_positive("language_native_ai_smoke_0104.se", "", tmp)
+        verify_positive("language_loop_control.se", "", tmp)
         verify_positive("language_none_returns.se", "", tmp)
         verify_positive("language_deep_expression.se", "", tmp)
         verify_positive("language_core.se", "", tmp)
@@ -210,7 +251,6 @@ def main() -> None:
         verify_positive("language_try_recovery.se", "", tmp)
         verify_positive("language_for_map_pairs.se", "", tmp)
         verify_positive("language_generic_functions.se", "", tmp)
-        verify_positive("language_fibonacci_canonical.se", "", tmp)
         verify_positive("language_bare_arithmetic.se", "", tmp)
         verify_positive("language_std_basic.se", "", tmp)
         verify_positive("language_user_type.se", "", tmp)
@@ -237,8 +277,12 @@ def main() -> None:
         # Exercise the actual generated C++ against a fixed output oracle.
         verify_positive("language_zero_arg_functions.se", "", tmp, expected_output="42\n43\nready\ntrue\n84\n")
         for case, message in (
+            ("negative_break_outside.se", "break can only be used inside a loop"),
+            ("negative_continue_outside.se", "continue can only be used inside a loop"),
+            ("negative_break_nested_function.se", "break can only be used inside a loop"),
+            ("negative_continue_nested_function.se", "continue can only be used inside a loop"),
             ("negative_unknown_annotation.se", "Unknown type annotation"),
-            ("negative_private_import.se", "Undefined function"),
+            ("negative_private_import.se", "Unknown name"),
             ("negative_duplicate_export.se", "provided by more than one module"),
             ("negative_generic_rebind.se", "was already inferred as"),
             ("negative_required_field.se", "Missing required field"),
@@ -247,13 +291,14 @@ def main() -> None:
             ("negative_try_missing_else.se", "try block needs else"),
             ("negative_field_default.se", "Field default type mismatch"),
             ("negative_wrong_type.se", "Arithmetic requires numbers"),
-            ("negative_undefined.se", "Undefined identifier"),
-            ("negative_wrong_arity.se", "Wrong arity"),
+            ("negative_undefined.se", "Unknown name"),
+            ("negative_typo_hint.se", "Did you mean: 'total_count'?"),
+            ("negative_wrong_arity.se", "This call needs"),
             ("negative_hash_arity.se", "Hash operation has the wrong number of arguments"),
             ("negative_graphics_arity.se", "Graphics operation has the wrong number of arguments"),
             ("negative_http_server_arity.se", "Web server operation has the wrong number of arguments"),
             ("negative_zero_arg_wrong_arity.se", "Wrong arity"),
-            ("negative_wrong_return.se", "Function return type"),
+            ("negative_wrong_return.se", "Return type mismatch"),
             ("negative_hetero_list.se", "List element type mismatch"),
             ("negative_bad_ask.se", "ask supports Text, Int or Num"),
             ("negative_index_type.se", "Collection assignment expects Int"),

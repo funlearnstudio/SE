@@ -9,8 +9,18 @@ output = os.getenv "SE_SELFHOST_OUTPUT"
 if output == ""
     output = "selfhost/generated_sample.cpp"
 result = ""
-if os.getenv "SE_SELFHOST_TARGET" == "web"
+target = os.getenv "SE_SELFHOST_TARGET"
+if target == "web"
     result = try compile_web_file source output
+else if target == "symbols"
+    result = try inspect_file source output
+else if target == "check"
+    result = try check_file source
+else if target == "parse"
+    result = try parse_file source
+else if target == "webcheck"
+    result = try check_web_file source
 else
     result = try compile_file source output
-say "SE selfhost compiler: generated " + result
+if os.getenv "SE_SELFHOST_QUIET" != "1"
+    say "SE selfhost compiler: generated " + result

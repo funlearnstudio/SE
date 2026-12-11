@@ -28,13 +28,16 @@ CXX = os.environ.get("CXX", "c++")
 
 
 def invoke(command: list[str], *, env: dict[str, str] | None = None,
-           timeout_seconds: int = 180) -> None:
+           timeout_seconds: int = 180, live: bool = False) -> None:
     label = " ".join(command)
     start = time.monotonic()
     print("SELFHOST STEP BEGIN:", label, flush=True)
     try:
+        # Long-running suites must inherit the CI output streams. Capturing
+        # both pipes hid all successful cases until the entire suite exited.
         proc = subprocess.run(command, cwd=ROOT, env=env, text=True,
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              stdout=None if live else subprocess.PIPE,
+                              stderr=None if live else subprocess.PIPE,
                               timeout=timeout_seconds, check=False)
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError(
@@ -49,14 +52,18 @@ def invoke(command: list[str], *, env: dict[str, str] | None = None,
     if proc.returncode:
         raise RuntimeError(
             f"Command failed (exit {proc.returncode}): {label}\n"
-            f"stdout:\n{proc.stdout[-12000:]}\nstderr:\n{proc.stderr[-12000:]}\n"
+            + ("See live test output above." if live else
+               f"stdout:\n{proc.stdout[-12000:]}\nstderr:\n{proc.stderr[-12000:]}\n")
         )
 
 
 def compile_native(generated_cpp: Path, output_binary: Path) -> None:
     # Compile ONLY the generated source and the standalone bootstrap header.
     # No production-SE object files, headers, or static/shared library.
-    invoke([CXX, "-std=c++20", "-O1", "-g0",
+    # The compiler itself emits scientific calls as strings and does not use
+    # those kernels. Keep them available to compiled user programs, but do not
+    # recompile the entire scientific library into every bootstrap stage.
+    invoke([CXX, "-std=c++20", "-O0", "-g0", "-DSE_BOOTSTRAP_NO_SCIENCE=1",
             "-I", str(HEADER_DIR), str(generated_cpp), "-o", str(output_binary)])
 
 
@@ -64,6 +71,7 @@ def compile_source(native: Path, source: Path, target: Path) -> None:
     env = dict(os.environ)
     env["SE_SELFHOST_SOURCE"] = str(source)
     env["SE_SELFHOST_OUTPUT"] = str(target)
+    env["SE_SELFHOST_TARGET"] = "native"
     invoke([str(native)], env=env)
     if not target.is_file() or target.stat().st_size == 0:
         raise RuntimeError(f"Compiler did not emit non-empty C++: {target}")
@@ -88,29 +96,26 @@ def verify(se: Path, build_only: bool = False) -> None:
         stage3 = root / "stage3"
         stage0_env = dict(os.environ)
         stage0_env.update(SE_SELFHOST_SOURCE=str(bundled_source),
-                          SE_SELFHOST_OUTPUT=str(stage1_cpp))
+                          SE_SELFHOST_OUTPUT=str(stage1_cpp), SE_SELFHOST_TARGET="native")
 
         # Production SE can syntax-check the bundle before the expensive
         # compiler self-translation. This is a real SE parser/typechecker pass.
         if not build_only:
             invoke([str(se), "check", str(bundled_source)])
-        # Stage0 is allowed to use the production compiler/runtime ONCE.
-        # Build the SE-written driver as a native executable to avoid the
-        # interpreter overhead of translating the full bundled compiler.
-        bootstrap_build_env = dict(os.environ, SE_NATIVE_OPT="0",
-                                   SE_NATIVE_CORE_LIB=str(ROOT / "build" / "libs_core.a"))
+        # The production native fallback just reconstructs the AST and runs
+        # Interpreter::run. Compiling this huge expression first duplicated
+        # work without eliminating interpreter overhead (previous CI timeout).
+        # Run the actual SE-written driver once in Stage0 instead. The C++ it
+        # emits is compiled into an independent executable at Stage1 below.
         stage0_source = root / "stage0-source"
         stage0_source.mkdir()
         for module in HEADER_DIR.glob("*.se"):
             shutil.copy2(module, stage0_source / module.name)
-        invoke([str(se), "build", str(stage0_source / "compiler.se")], env=bootstrap_build_env,
-               timeout_seconds=2400 if build_only else 1200)
-        native_stage0 = stage0_source / ("compiler.exe" if os.name == "nt" else "compiler")
-        if not native_stage0.is_file():
-            raise RuntimeError("Production SE build did not create a Stage0 driver")
-        invoke([str(native_stage0)], env=stage0_env, timeout_seconds=420)
+        invoke([str(se), "run", str(stage0_source / "compiler.se")],
+               env=stage0_env, timeout_seconds=420)
         if not stage1_cpp.exists():
             raise RuntimeError("Stage0 SE compiler did not generate stage1 C++.")
+        print("STAGE1 GENERATED:", stage1_cpp.stat().st_size, "bytes", flush=True)
         compile_native(stage1_cpp, stage1)
 
         # Stage1 is standalone and must independently compile its own SE source.
@@ -147,12 +152,14 @@ def verify(se: Path, build_only: bool = False) -> None:
         module_hash = digest(module_cpp)
         if module_hash != digest(module_next_cpp):
             raise RuntimeError("Direct multi-file compiler source mismatch")
+        print("STAGE2/3/4 GENERATED SOURCE MATCH:", hashes[0], flush=True)
+        print("DIRECT MULTI-FILE SOURCE MATCH:", module_hash, flush=True)
         # The final compiler now comes from the real module graph, rather than
         # from a Python-bundled input. Exercise both native and Web backends.
         invoke([sys.executable, str(ROOT / "tests" / "selfhost_differential.py"),
-                str(se), str(module_compiler)], timeout_seconds=420)
+                str(se), str(module_compiler)], timeout_seconds=900, live=True)
         invoke([sys.executable, str(ROOT / "tests" / "selfhost_web.py"),
-                str(se), str(module_compiler)], timeout_seconds=180)
+                str(se), str(module_compiler)], timeout_seconds=180, live=True)
         exported_binary = ROOT / "build" / ("se-selfhost.exe" if os.name == "nt" else "se-selfhost")
         exported_binary.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(module_compiler, exported_binary)

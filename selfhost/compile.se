@@ -17,7 +17,7 @@ make _node encoded:Text -> List[Text]
     give unpack_node encoded
 
 make _builtin_module name:Text -> Bool
-    give name in ["math","text","collections","file","json","os","random","path","time","base64","test","statistics","regex","re","uuid","copy","function","functools","async","threading","array","series","matrix","linear","probability","fraction","complex","calculus","units","table","dataset","operator","dynamic","csv","iter","itertools","url","encoding","config","dotenv","decimal","datetime","process","subprocess","shutil","data","enum","typing","option","result","match","queue","db","log","logging","glob","net","http","https","cookie","cors","template","static","upload","tilemap","args","argparse","ml","tensor","web","js","ts","node","next","game","hash","hashlib","pickle","zip","zipfile","socket","sqlite","sqlite3","http_server","router","dns","toml","yaml","xml","markdown","crypto","jwt","session","auth","email","smtp","imap","ftp","ssh","websocket","ai","embedding","video","camera","gui","window","canvas","input","sprite","physics","sound","keyboard","mouse","animation","scene","collision","image","audio"]
+    give name in ["numeric","autograd","device","clock","algorithm","stats","math","text","collections","file","json","os","random","path","time","base64","test","statistics","regex","re","uuid","copy","function","functools","async","threading","array","series","matrix","linear","probability","fraction","complex","calculus","units","table","dataset","operator","dynamic","csv","iter","itertools","url","encoding","config","dotenv","decimal","datetime","process","subprocess","shutil","data","enum","typing","option","result","match","queue","db","log","logging","glob","net","http","https","cookie","cors","template","static","upload","tilemap","args","argparse","ml","tensor","web","js","ts","node","next","game","hash","hashlib","pickle","zip","zipfile","socket","sqlite","sqlite3","http_server","router","dns","toml","yaml","xml","markdown","crypto","jwt","session","auth","email","smtp","imap","ftp","ssh","websocket","ai","embedding","video","camera","gui","window","canvas","input","sprite","physics","sound","keyboard","mouse","animation","scene","collision","image","audio"]
 
 # Port of the source candidates and environment precedence in ModuleLoader::resolve.
 make _resolve_source name:Text importer:Text root:Text -> Text
@@ -249,3 +249,36 @@ make compile_web_file source_path:Text output_path:Text -> Text
         try write (string (path.join output_path name)) bundle[index]
         index += 1
     give output_path
+
+# Inspect a single source unit using its original coordinates. Local source
+# module rewriting is deliberately not applied here (it changes columns).
+make inspect_file source_path:Text output_path:Text -> Text
+    source = try read source_path
+    nodes = try parse source
+    rows = try inspect_program nodes
+    try write output_path ((text.join rows "\n") + "\n")
+    give output_path
+
+make check_file source_path:Text -> Text
+    seed = [""]
+    seen = collections.take seed 0
+    active = collections.take seed 0
+    entries = collections.take seed 0
+    nodes = try _load_source source_path (string (path.parent source_path)) seen active entries
+    nodes = _deduplicate_uses nodes
+    if try has_web nodes
+        bundle = try emit_web nodes
+    else
+        symbols = try check_program nodes
+    give "valid SE"
+
+make parse_file source_path:Text -> Text
+    source = try read source_path
+    nodes = try parse source
+    give "valid SE"
+
+make check_web_file source_path:Text -> Text
+    source = try read source_path
+    nodes = try parse source
+    bundle = try emit_web nodes
+    give "valid SE Web"

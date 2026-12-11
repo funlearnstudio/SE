@@ -233,3 +233,102 @@ undefined behavior. `repeat` evaluates its count once before entering the loop
 and rejects negative counts. Numeric failure recovery has an explicit native
 output oracle because the production interpreter currently throws a different
 exception category for arithmetic errors.
+
+## 0.10.4 compatibility work (in progress)
+
+The production CLI remains the reference implementation. This branch ports the
+0.10.2 loop-control grammar (break and continue) to the SE-written lexer, parser,
+checker, C++ backend and Web emitter. Loop jumps are restricted to the nearest
+lexical loop and may not cross function or browser-event boundaries. New native
+and Web regression cases are included; the tests must pass before re-enabling
+the suspended CLI backend. The 0.10.3 page-level webui elements, default CSS, browser runtime alias and
+selected browser conversion/await lowerings are also ported, with asset parity
+and invalid-route tests. The 0.10.1 scientific/AI/GPU runtime, WebAssembly build,
+and 0.10.4 compiler-resolved editor integration still require separate
+compatibility work. Unknown identifiers and functions now provide a bounded,
+unique edit-distance suggestion from visible symbols, with SE2001 and a fallback
+hint. This is not full production diagnostic or IntelliSense parity. This change does not establish full 0.10.4 parity.
+
+### Scientific runtime port
+
+The independent backend now includes a snapshot of the 213 production
+scientific operation registrations (numeric, autograd, device, ml, tensor,
+data, clock, algorithm, stats and ai). The adapter translates SEAny values,
+including shared native handles, without calling the production interpreter.
+The GPU backend is copied from the same production revision; it does not
+emulate devices. Scientific signatures and generated C++ share this inventory.
+The smoke and gradient-training fixtures are copied from production examples.
+This is a source port, not a successful execution or bootstrap claim. The
+scientific runtime adapter and the strict independent bootstrap still need
+compilation and differential verification; hardware execution requires a
+supported device. Legacy collection and time functions remain separate.
+
+Typed `read` (scalar and one-dimensional List) and multidimensional sized
+Lists are ported to the parser, checker and native emitter. Sized Lists also
+have a browser lowering. The new regression checks stdin, Bool/Text and
+independent nested rows; compilation remains to be verified.
+
+### Selfhost inspection and WebAssembly build
+
+The source parser now records identifier and declaration coordinates. The
+compiler can emit compiler-resolved TSV symbol types for a single source unit
+using `SE_SELFHOST_TARGET=symbols` and an output file. Original positions for
+source modules rewritten by the loader remain a limitation. The production
+editor still uses its existing executable by default.
+
+`tools/build-selfhost-web-wasm.sh` builds a separate browser compiler from SE
+source using an independently generated selfhost executable and Emscripten.
+The browser entry compiles component Web programs, not native SE workloads.
+It excludes the platform-specific scientific, device and networking runtimes.
+The C ABI matches `se_web_compile` and the existing Web WASM test harness.
+This build path has not yet been verified; legacy ui.* Web generation and
+full editor integration remain separate tasks.
+
+A separate one-branch audit workflow runs on changes to its own workflow file
+or manual dispatch only. It does not change the main branch's release or
+automatic-test configuration. The audit first builds the standalone scientific
+runtime, then checks the SE source, symbol inspection, strict bootstrap,
+differential and WebAssembly paths. Actual GPU kernels are tested only when a
+supported device is present.
+
+### Bootstrap build rewrite
+
+The initial audit passed the standalone scientific runtime and five frontend
+tests but timed out while GCC compiled the production AST-reconstruction
+driver. Stage0 now runs the SE-written driver directly in the production
+interpreter, once, rather than compiling an equivalent AST reconstruction.
+Stages 1 through 4 still compile and execute independent generated C++, compare
+SHA256 outputs, and verify the actual multifile module graph. Compiler-only
+builds omit unused scientific kernels; compiled user programs still include
+them. The process-local AST arena stores copied lists of fields and block
+handles, avoiding repeated JSON/Base64 serialization. The differential suite
+can reuse a GCC precompiled runtime header without caching any test program
+or expected output. These changes require a fresh strict audit before release.
+
+### Diagnostic contract
+
+The SE-written frontend emits structured diagnostic records with source
+coordinates, codes, subjects and hints. The standalone generated compiler
+uses a snapshot of the 0.10.4 C++ diagnostic renderer and spelling algorithm;
+it does not call the production parser or checker. Initial coverage includes
+SE1001–1005, SE2001, SE2101–2105 and loop-control diagnostics. The remaining
+legacy diagnostics, imported-source coordinates and runtime stack traces still
+need parity cases. The Stage0 arena accessor's fallibility regression has
+also been corrected without changing its calling convention.
+
+### Shared CLI interface
+
+The public SE CLI now accepts `se --backend selfhost COMMAND` (or
+`SE_BACKEND=selfhost`), with `srun/sbuild/scheck` retained as aliases.
+`crun/cbuild/ccheck` explicitly select production. The driver launches the
+independent compiler using argument-vector process creation, never silently
+falls back to the production parser or interpreter, and preserves standard
+input/output for programs. It shares version/help/reference/package/project
+and binding tools, and routes check, run, build, symbols, Web check/build,
+format validation, check-all and test to Selfhost. LSP inherits the selected
+backend. Source-level debugging, tracing and persistent REPL are explicitly
+unsupported pending independent implementations. The experimental compiler
+must exist on disk; the default backend remains C++ and no release is claimed.
+Exact CLI stdout/stderr/status comparisons are part of the strict audit.
+
+The third audit built the C++ CLI successfully and passed the standalone scientific runtime and four frontend tests. The AST isolation fixture then failed production type checking: indexing a parenthesized function result is parsed as a separate bare-call argument. The fixture now binds the decoded value before indexing; the isolation assertion itself is unchanged. Strict bootstrap and release packaging remain unverified. The branch audit is triggered on relevant source changes, not on main.

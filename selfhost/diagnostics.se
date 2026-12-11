@@ -1,0 +1,133 @@
+# Structured diagnostics emitted by the SE compiler itself. The independent
+# driver renders this record with the same formatting contract as C++ 0.10.4.
+use json
+use collections
+
+make diagnostic line:Text column:Text code:Text message:Text hint:Text subject:Text candidates:List[Text] -> Text
+    record = [line, column, code, message, hint, subject]
+    for candidate in candidates
+        record.add candidate
+    give "@SE-DIAG:" + (json.stringify record)
+
+make simple_diagnostic line:Text column:Text code:Text message:Text hint:Text -> Text
+    seed = [""]
+    give diagnostic line column code message hint "" (collections.take seed 0)
+
+make node_line node:List[Text] -> Text
+    if node.len > 5
+        give node[4]
+    give "1"
+
+make node_column node:List[Text] -> Text
+    if node.len > 5
+        give node[5]
+    give "1"
+
+make token_display kind:Text -> Text
+    if kind == "true"
+        give "True"
+    if kind == "false"
+        give "False"
+    if kind == "say"
+        give "Say"
+    if kind == "ask"
+        give "Ask"
+    if kind == "if"
+        give "If"
+    if kind == "else"
+        give "Else"
+    if kind == "repeat"
+        give "Repeat"
+    if kind == "for"
+        give "For"
+    if kind == "in"
+        give "In"
+    if kind == "while"
+        give "While"
+    if kind == "break"
+        give "Break"
+    if kind == "continue"
+        give "Continue"
+    if kind == "make"
+        give "Make"
+    if kind == "give"
+        give "Give"
+    if kind == "type"
+        give "Type"
+    if kind == "use"
+        give "Use"
+    if kind == "try"
+        give "Try"
+    if kind == "fail"
+        give "Fail"
+    if kind == "set"
+        give "Set"
+    if kind == "map"
+        give "Map"
+    if kind == "match"
+        give "Match"
+    if kind == "case"
+        give "Case"
+    if kind == "and"
+        give "And"
+    if kind == "or"
+        give "Or"
+    if kind == "not"
+        give "Not"
+    if kind == "elif"
+        give "Identifier"
+    if kind == "+"
+        give "Plus"
+    if kind == "-"
+        give "Minus"
+    if kind == "*"
+        give "Star"
+    if kind == "/"
+        give "Slash"
+    if kind == "%"
+        give "Percent"
+    if kind == "**"
+        give "Power"
+    if kind == "="
+        give "Equal"
+    if kind == "+="
+        give "PlusEqual"
+    if kind == "-="
+        give "MinusEqual"
+    if kind == "*="
+        give "StarEqual"
+    if kind == "/="
+        give "SlashEqual"
+    if kind == "%="
+        give "PercentEqual"
+    if kind == "=="
+        give "EqualEqual"
+    if kind == "!="
+        give "BangEqual"
+    if kind == ">"
+        give "Greater"
+    if kind == "<"
+        give "Less"
+    if kind == ">="
+        give "GreaterEqual"
+    if kind == "<="
+        give "LessEqual"
+    if kind == "("
+        give "LeftParen"
+    if kind == ")"
+        give "RightParen"
+    if kind == "["
+        give "LeftBracket"
+    if kind == "]"
+        give "RightBracket"
+    if kind == ","
+        give "Comma"
+    if kind == ":"
+        give "Colon"
+    if kind == "."
+        give "Dot"
+    if kind == ".."
+        give "Range"
+    if kind == "->"
+        give "Arrow"
+    give kind

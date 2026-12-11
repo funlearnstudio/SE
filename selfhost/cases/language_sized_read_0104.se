@@ -1,0 +1,13 @@
+read n:Int
+read values[n]:Int
+read flag:Bool
+read label:Text
+grid[2][3]:Int = []
+grid[0][1] = values[1]
+say grid[1][1]
+say grid[0][1]
+names[2]:Text = []
+names[0] = label
+say names[0]
+say flag
+say values[2]

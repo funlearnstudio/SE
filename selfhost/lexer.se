@@ -4,6 +4,7 @@
 # currently splits UTF-8 bytes, so Unicode identifiers are not yet supported.
 use text
 use collections
+use diagnostics
 
 make is_digit c:Text -> Bool
     give c in ["0","1","2","3","4","5","6","7","8","9"]
@@ -31,7 +32,7 @@ make lex source:Text -> List[List[Text]]
     line_start = true
     depth = 0
     carriage_return = char 13
-    keywords = ["true","false","say","ask","if","else","elif","repeat","for","in","while","make","give","type","use","try","fail","set","map","match","case","and","or","not"]
+    keywords = ["true","false","say","ask","if","else","elif","repeat","for","in","while","break","continue","make","give","type","use","try","fail","set","map","match","case","and","or","not"]
     while i < n
         c = chars[i]
         if line_start and depth == 0
@@ -49,7 +50,7 @@ make lex source:Text -> List[List[Text]]
                 c = "\n"
             if c != "\n" and c != "#"
                 if spaces % 4 != 0
-                    fail "Indentation must use groups of 4 spaces."
+                    fail (simple_diagnostic (string line) "1" "SE1004" "Indentation must use groups of 4 spaces." "Add or remove spaces so this line lines up with its block.")
                 previous = levels[levels.len - 1]
                 if spaces > previous
                     levels.add spaces
@@ -59,7 +60,7 @@ make lex source:Text -> List[List[Text]]
                         levels = collections.take levels (levels.len - 1)
                         add_token tokens "Dedent" "" line 1
                     if spaces != levels[levels.len - 1]
-                        fail "Indentation does not match an earlier block."
+                        fail (simple_diagnostic (string line) "1" "SE000" "This indentation does not match an earlier block." "")
             line_start = false
         if c == " " or c == "\t" or c == carriage_return
             i += 1
@@ -70,7 +71,8 @@ make lex source:Text -> List[List[Text]]
                 column += 1
         else if c == "\n"
             if depth == 0
-                add_token tokens "Newline" "" line column
+                if tokens.len == 0 or tokens[tokens.len - 1][0] != "Newline"
+                    add_token tokens "Newline" "" line column
             i += 1
             line += 1
             column = 1
@@ -147,7 +149,7 @@ make lex source:Text -> List[List[Text]]
                     i += 1
                     column += 1
             if not closed
-                fail "Unterminated string literal."
+                fail (simple_diagnostic (string line) (string start_col) "SE1005" "This text is missing its closing quote." "Add a closing double quote before the end of the line.")
             add_token tokens "String" value line start_col
         else
             op = c
@@ -156,24 +158,24 @@ make lex source:Text -> List[List[Text]]
                 if pair in ["**","==","!=",">=","<=","..","->","+=","-=","*=","/=","%="]
                     op = pair
             if not (op in ["**","==","!=",">=","<=","..","->","+=","-=","*=","/=","%=","+","-","*","/","%","=",">","<","(",")","[","]","{","}",",",":","."])
-                fail "Unexpected character in SE source."
+                fail (simple_diagnostic (string line) (string column) "SE000" ("I don't understand the character '" + c + "'.") "")
             if op == "(" or op == "[" or op == "{"
                 depth += 1
             if op == ")" or op == "]" or op == "}"
                 depth -= 1
                 if depth < 0
-                    fail "Closing bracket without opening bracket."
+                    fail (simple_diagnostic (string line) (string column) "SE000" "This closing bracket has no matching opening bracket." "")
             add_token tokens op op line column
             i += op.len
             column += op.len
     if depth != 0
-        fail "An opening bracket was not closed."
+        fail (simple_diagnostic (string line) "1" "SE000" "An opening bracket was not closed." "")
     if tokens.len == 0
-        add_token tokens "Newline" "" line column
+        add_token tokens "Newline" "" line 1
     else if tokens[tokens.len - 1][0] != "Newline"
-        add_token tokens "Newline" "" line column
+        add_token tokens "Newline" "" line 1
     while levels.len > 1
         levels = collections.take levels (levels.len - 1)
         add_token tokens "Dedent" "" line 1
-    add_token tokens "End" "" line column
+    add_token tokens "End" "" line 1
     give tokens

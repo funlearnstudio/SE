@@ -1,0 +1,20 @@
+use numeric
+use algorithm
+use stats
+use data
+use time
+use test
+a = [1, 2, 3]
+b = [2, 4, 6]
+test.equal (try numeric.dot a b) 28.0
+c = try numeric.add a b
+test.equal c[2] 9.0
+test.equal (try algorithm.gcd 48 18) 6
+test.equal (try stats.mean a) 2.0
+labels = ["A", "B", "A"]
+counts = try data.counts labels
+test.equal counts["A"] 2
+start = time.nanos
+finish = time.nanos
+test.ok (finish >= start)
+say "numeric 0.10.4 passed"

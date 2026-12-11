@@ -173,6 +173,7 @@ install(TARGETS se s_core RUNTIME DESTINATION bin ARCHIVE DESTINATION lib LIBRAR
 install(FILES vscode/lsp-server.js vscode/diagnostics.js DESTINATION share/se/lsp)
 install(DIRECTORY include/ DESTINATION include)
 install(DIRECTORY std/ DESTINATION share/se/std OPTIONAL)
+install(DIRECTORY selfhost/ DESTINATION share/se/selfhost FILES_MATCHING PATTERN "*.hpp")
 # Native builds compile against a relocatable source bundle, not the CI checkout.
 install(DIRECTORY include/ DESTINATION share/se/native/include)
 install(DIRECTORY src/runtime/ DESTINATION share/se/native/src/runtime FILES_MATCHING PATTERN "*.cpp")
