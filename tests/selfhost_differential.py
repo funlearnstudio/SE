@@ -36,6 +36,23 @@ def run(*argv: str, input_text: str = "", env: dict[str, str] | None = None) -> 
     )
 
 
+def prepare_runtime_header(tmp: Path) -> None:
+    """Reuse the actual standalone runtime across all differential builds.
+
+    GCC automatically consumes the adjacent .gch when generated C++ includes
+    this wrapper. No user-program source or test output is cached.
+    """
+    if os.environ.get("SE_SELFHOST_PCH") != "1":
+        return
+    header = tmp / "se_bootstrap_runtime.hpp"
+    original = ROOT / "selfhost" / "se_bootstrap_runtime.hpp"
+    header.write_text('#include "' + original.as_posix() + '"\n')
+    proc = run(CXX, "-std=c++20", "-O0", "-g0", "-I", str(ROOT / "selfhost"),
+               "-x", "c++-header", str(header), "-o", str(header) + ".gch")
+    assert proc.returncode == 0, ("standalone runtime PCH", proc.stderr)
+    print("PASS runtime header precompilation", flush=True)
+
+
 def verify_positive(case: str, data: str, tmp: Path, *, expected_output: str | None = None) -> None:
     src = CASE_DIR / case
     cpp = tmp / (case + ".cpp")
@@ -130,7 +147,7 @@ def verify_http_listener(tmp: Path) -> None:
 
 
 def main() -> None:
-    for filename in ("lexer.se", "parser.se", "symbol_table.se", "typechecker.se", "codegen.se", "compile.se", "compiler.se"):
+    for filename in ("lexer.se", "parser.se", "symbol_table.se", "science_api.se", "typechecker.se", "codegen.se", "compile.se", "compiler.se"):
         result = run(str(SE), "check", str(ROOT / "selfhost" / filename))
         assert result.returncode == 0, (filename, result.stdout, result.stderr)
     for filename in ("parser_test.se", "parser_extended_test.se", "parser_match_test.se", "symbol_table_test.se", "typechecker_test.se", "typechecker_extended_test.se", "codegen_test.se"):
@@ -139,6 +156,7 @@ def main() -> None:
         print(f"PASS unit: {filename}")
     with tempfile.TemporaryDirectory(prefix="se-selfhost-") as folder:
         tmp = Path(folder)
+        prepare_runtime_header(tmp)
         verify_positive("language_object_aliases.se", "", tmp)
         verify_positive("language_collection_aliases.se", "", tmp)
         verify_positive("language_series.se", "", tmp)

@@ -290,3 +290,17 @@ automatic-test configuration. The audit first builds the standalone scientific
 runtime, then checks the SE source, symbol inspection, strict bootstrap,
 differential and WebAssembly paths. Actual GPU kernels are tested only when a
 supported device is present.
+
+### Bootstrap build rewrite
+
+The initial audit passed the standalone scientific runtime and five frontend
+tests but timed out while GCC compiled the production AST-reconstruction
+driver. Stage0 now runs the SE-written driver directly in the production
+interpreter, once, rather than compiling an equivalent AST reconstruction.
+Stages 1 through 4 still compile and execute independent generated C++, compare
+SHA256 outputs, and verify the actual multifile module graph. Compiler-only
+builds omit unused scientific kernels; compiled user programs still include
+them. The process-local AST arena stores copied lists of fields and block
+handles, avoiding repeated JSON/Base64 serialization. The differential suite
+can reuse a GCC precompiled runtime header without caching any test program
+or expected output. These changes require a fresh strict audit before release.

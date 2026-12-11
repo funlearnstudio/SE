@@ -25,7 +25,10 @@ jobs:
           build/se check selfhost/compiler.se
           ctest --test-dir build -R 'cli_selfhost_(parser|typechecker|codegen)' --output-on-failure
           python3 tests/selfhost_symbols.py build/se
-      - name: Strict independent self-compilation and differential tests
+      - name: Strict independent self-compilation and differential tests (arena and direct Stage0)
+        env:
+          SE_SELFHOST_PCH: '1'
+          PYTHONUNBUFFERED: '1'
         run: python3 tests/selfhost_stage2.py build/se
       - name: Validate independent compiler symbols
         run: python3 tests/selfhost_symbols.py build/se build/se-selfhost

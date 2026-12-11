@@ -1,29 +1,42 @@
-# Compact, reversible encoding for AST blocks.
-# Blocks are stored as Base64 JSON Text so nested block depth does not repeatedly
-# escape every quote in the complete descendant AST.
+# Process-local AST arena. Store structured fields and blocks directly instead
+# of serializing and reparsing them on every compiler pass. Each read/write
+# copies the outer list, preserving the old value semantics of JSON decoding.
 use json
 use base64
 use text
+use collections
 
-# Expression children use stable process-local handles. Re-embedding JSON Text
-# at every binary node otherwise doubles escaping with expression depth.
-_ast_nodes = ["initial"]
+_ast_nodes = [["initial"]]
+_ast_blocks = [["initial"]]
 
 make pack_node fields:List[Text] -> Text
     index = _ast_nodes.len
-    _ast_nodes.add (json.stringify fields)
+    copy_fields = collections.take fields fields.len
+    _ast_nodes.add copy_fields
     give "@ast:" + string(index)
 
 make unpack_node encoded:Text -> List[Text]
     if text.starts encoded "@ast:"
         index = int (text.replace encoded "@ast:" "")
-        give json.parse _ast_nodes[index]
+        if index < 1 or index >= _ast_nodes.len
+            fail "Invalid AST node handle."
+        fields = _ast_nodes[index]
+        give collections.take fields fields.len
     give json.parse encoded
 
 make pack_block statements:List[Text] -> Text
-    encoded = json.stringify statements
-    give try base64.encode encoded
+    index = _ast_blocks.len
+    copy_statements = collections.take statements statements.len
+    _ast_blocks.add copy_statements
+    give "@block:" + string(index)
 
 make unpack_block encoded:Text -> List[Text]
+    if text.starts encoded "@block:"
+        index = int (text.replace encoded "@block:" "")
+        if index < 1 or index >= _ast_blocks.len
+            fail "Invalid AST block handle."
+        statements = _ast_blocks[index]
+        give collections.take statements statements.len
+    # Retain support for older encoded block fixtures.
     decoded = try base64.decode encoded
     give json.parse decoded
