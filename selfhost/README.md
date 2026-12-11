@@ -244,5 +244,7 @@ and Web regression cases are included; the tests must pass before re-enabling
 the suspended CLI backend. The 0.10.3 page-level webui elements, default CSS, browser runtime alias and
 selected browser conversion/await lowerings are also ported, with asset parity
 and invalid-route tests. The 0.10.1 scientific/AI/GPU runtime, WebAssembly build,
-and 0.10.4 compiler-resolved editor diagnostics still require separate
-compatibility work. This change does not establish full 0.10.4 parity.
+and 0.10.4 compiler-resolved editor integration still require separate
+compatibility work. Unknown identifiers and functions now provide a bounded,
+unique edit-distance suggestion from visible symbols, with SE2001 and a fallback
+hint. This is not full production diagnostic or IntelliSense parity. This change does not establish full 0.10.4 parity.

@@ -3,7 +3,7 @@ make Actions
         button "Run"
     js
         when click
-            webui.set_text "#out" (text 42)
+            webui.text "#out" (text 42)
 page "/"
     webui.heading "Title & heading"
     webui.paragraph "Paragraph"

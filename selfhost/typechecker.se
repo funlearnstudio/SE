@@ -113,7 +113,7 @@ make _infer encoded:Text symbols:List[List[Text]] -> Text
         if token == "Identifier"
             record = lookup_symbol symbols node[2]
             if record[0] == ""
-                fail "Undefined identifier: " + node[2]
+                fail "Undefined identifier: " + node[2] + (unknown_symbol_hint symbols node[2])
             if record[1] == "UserType"
                 try _user_bindings record[0] record
                 give record[0]
@@ -385,7 +385,7 @@ make _infer encoded:Text symbols:List[List[Text]] -> Text
                 give "Text"
             entry = lookup_symbol symbols name
             if entry[0] == ""
-                fail "Undefined function: " + name
+                fail "Undefined function: " + name + (unknown_symbol_hint symbols name)
             if entry[1] == "Unknown"
                 for argument in args
                     try _infer argument symbols

@@ -253,6 +253,7 @@ def main() -> None:
             ("negative_field_default.se", "Field default type mismatch"),
             ("negative_wrong_type.se", "Arithmetic requires numbers"),
             ("negative_undefined.se", "Undefined identifier"),
+            ("negative_typo_hint.se", "Did you mean: 'total_count'?"),
             ("negative_wrong_arity.se", "Wrong arity"),
             ("negative_hash_arity.se", "Hash operation has the wrong number of arguments"),
             ("negative_graphics_arity.se", "Graphics operation has the wrong number of arguments"),

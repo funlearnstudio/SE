@@ -64,7 +64,8 @@ with tempfile.TemporaryDirectory(prefix='se-web-') as folder:
                SE_SELFHOST_OUTPUT=str(out), SE_SELFHOST_TARGET='web')
     run([NATIVE] if NATIVE else [SE, 'run', 'selfhost/compiler.se'], env)
     js = (out / 'app.js').read_text()
-    assert 'break;' in js and 'continue;' in js, 'Missing loop-control lowering'
+    event_js = js.split('element.addEventListener(', 1)[-1]
+    assert 'break;' in event_js and 'continue;' in event_js, 'Missing loop-control lowering'
     run(['node', '--check', out / 'app.js'])
     for source, message in [
         ('page "/"\n    webui.heading "one" "two"\n', 'needs 1 value'),
