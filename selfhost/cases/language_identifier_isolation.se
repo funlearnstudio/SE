@@ -1,0 +1,16 @@
+# Names that were valid in SE but collided with C++/runtime identifiers.
+s = 10
+std = 2
+se_say = 3
+se_user_s = 4
+x_y = 5
+xZuy = 6
+make main value:Int -> Int
+    give value + s
+make se_math_abs n:Int -> Int
+    give n + 1
+say main std
+say se_math_abs se_say
+say se_user_s
+say x_y
+say xZuy

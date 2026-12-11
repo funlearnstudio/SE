@@ -16,7 +16,7 @@
 #include <dlfcn.h>
 #endif
 
-namespace s::gpu {
+namespace se_science_gpu {
 struct Library {
 #if defined(_WIN32)
  HMODULE handle=nullptr;
@@ -134,4 +134,4 @@ inline std::shared_ptr<Backend> open(const std::string& name){
  throw std::runtime_error("Unsupported GPU backend: "+name);
 }
 struct Allocation{std::shared_ptr<Backend> owner;std::shared_ptr<Buffer> memory;};
-} // namespace s::gpu
+} // namespace se_science_gpu

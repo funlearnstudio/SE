@@ -8,7 +8,7 @@
 #include <complex>
 #include <cstdint>
 namespace se_science {
-namespace gpu = s::gpu;
+namespace gpu = se_science_gpu;
 namespace {
 struct SourcePos {};
 struct Error : std::runtime_error {

@@ -173,6 +173,8 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="se-selfhost-") as folder:
         tmp = Path(folder)
         prepare_runtime_header(tmp)
+        verify_positive("language_fibonacci_canonical.se", "", tmp)
+        verify_positive("language_identifier_isolation.se", "", tmp)
         verify_positive("language_native_ai_training_0104.se", "", tmp)
         verify_positive("language_object_aliases.se", "", tmp)
         verify_positive("language_collection_aliases.se", "", tmp)
@@ -249,7 +251,6 @@ def main() -> None:
         verify_positive("language_try_recovery.se", "", tmp)
         verify_positive("language_for_map_pairs.se", "", tmp)
         verify_positive("language_generic_functions.se", "", tmp)
-        verify_positive("language_fibonacci_canonical.se", "", tmp)
         verify_positive("language_bare_arithmetic.se", "", tmp)
         verify_positive("language_std_basic.se", "", tmp)
         verify_positive("language_user_type.se", "", tmp)

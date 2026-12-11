@@ -1,6 +1,10 @@
 #include "se_bootstrap_runtime.hpp"
 #include <cassert>
+// The standalone GPU implementation must not reserve the SE identifier s.
+SEGlobal<std::int64_t> s;
 int main(){
+  s=std::int64_t{10};
+  assert(se_implicit_call(s)==10);
   const SEList<std::int64_t> a{1,2,3},b{2,4,6};
   assert(se_science_call<double>("numeric","dot",a,b)==28.0);
   auto c=se_science_call<SEAny>("numeric","add",a,b);
